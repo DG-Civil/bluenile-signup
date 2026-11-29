@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Training Sign-Up</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --bg:#f4f6f8; --card:#fff; --ink:#1b2430; --muted:#5d6b7a; --ok:#1f8a4c; --bad:#c0392b; --warn:#b9770e; --brand:#1d4ed8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--brand); color:#fff; padding:16px; }
+  header h1 { margin:0; font-size:1.25rem; }
+  header .sub { opacity:.9; font-size:.9rem; margin-top:4px; }
+  main { max-width:560px; margin:0 auto; padding:12px; }
+  .card { background:var(--card); border-radius:12px; padding:16px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .card h2 { margin:0 0 10px; font-size:1.05rem; }
+  label { display:block; font-weight:600; margin:10px 0 4px; font-size:.95rem; }
+  input { width:100%; padding:12px; font-size:1rem; border:1px solid #cdd5df; border-radius:8px; }
+  button { padding:12px 16px; font-size:1rem; border:0; border-radius:8px; background:var(--brand); color:#fff; cursor:pointer; }
+  button.secondary { background:#e5e9f0; color:var(--ink); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .status { padding:10px 12px; border-radius:8px; font-weight:600; }
+  .s-open { background:#e6f6ec; color:var(--ok); }
+  .s-wait { background:#fff6e0; color:var(--warn); }
+  .s-closed { background:#fdecea; color:var(--bad); }
+  .ok { color:var(--ok); font-weight:600; } .bad { color:var(--bad); font-weight:600; } .warn { color:var(--warn); font-weight:600; }
+  .muted { color:var(--muted); font-size:.9rem; }
+  #camWrap { position:relative; width:100%; aspect-ratio:1/1; background:#000; border-radius:10px; overflow:hidden; display:none; }
+  #video { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
+  #photoPreview { width:100%; border-radius:10px; display:none; }
+  #map { height:220px; border-radius:10px; margin-top:10px; }
+  #submitBtn { width:100%; font-size:1.1rem; padding:16px; margin-top:6px; }
+  #msg { margin-top:10px; }
+  .rankBox { text-align:center; padding:24px 12px; }
+  .rankBox .big { font-size:4rem; font-weight:800; color:var(--brand); line-height:1; }
+  .hidden { display:none !important; }
+  .codeInput { font-size:1.6rem; letter-spacing:.4em; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Training Sign-Up</h1>
+  <div class="sub" id="subtitle">Loading…</div>
+</header>
+
+<main>
+  <div class="card" id="noSession" style="display:none">
+    <h2>No training session</h2>
+    <p>Open the sign-up link (or scan the QR code) your coach shared.</p>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="card">
+      <div id="statusBox" class="status s-wait">Loading…</div>
+      <div class="muted" style="margin-top:8px" id="windowText"></div>
+      <div class="muted" id="countText"></div>
+    </div>
+
+    <div class="card" id="doneCard" style="display:none">
+      <div class="rankBox">
+        <div class="muted">You are signed up. Your arrival rank:</div>
+        <div class="big" id="rankNum">#–</div>
+        <div style="margin-top:10px" id="rankTime"></div>
+        <div class="muted" id="rankDist"></div>
+      </div>
+    </div>
+
+    <div id="formCards">
+      <div class="card">
+        <h2>1. Your details</h2>
+        <label for="name">Full name</label>
+        <input id="name" autocomplete="name" maxlength="60" placeholder="First and last name">
+        <label for="phone">Phone number</label>
+        <input id="phone" type="tel" autocomplete="tel" maxlength="20" placeholder="e.g. 512 555 0123">
+      </div>
+
+      <div class="card">
+        <h2>2. Live photo</h2>
+        <div class="muted">Take a selfie now with your camera. Uploading saved pictures is not allowed.</div>
+        <div id="camWrap" style="margin-top:10px"><video id="video" playsinline autoplay muted></video></div>
+        <img id="photoPreview" alt="Your photo" style="margin-top:10px">
+        <canvas id="canvas" class="hidden"></canvas>
+        <div class="row">
+          <button id="camBtn">Open camera</button>
+          <button id="snapBtn" class="hidden">Take photo</button>
+          <button id="retakeBtn" class="secondary hidden">Retake</button>
+        </div>
+        <div id="camMsg" class="muted" style="margin-top:6px"></div>
+      </div>
+
+      <div class="card">
+        <h2>3. Your location</h2>
+        <div class="muted">You must be at the training location. Stand outside if possible; it takes a few seconds to get a precise GPS reading.</div>
+        <div class="row"><button id="locBtn">Get my location</button></div>
+        <div id="locMsg" style="margin-top:8px"></div>
+        <div id="map"></div>
+      </div>
+
+      <div class="card" id="codeCard" style="display:none">
+        <h2>4. Check-in code</h2>
+        <div class="muted">Enter the 6-digit code shown on the coach's screen. It changes every 30 seconds.</div>
+        <input id="code" class="codeInput" inputmode="numeric" maxlength="6" placeholder="------" autocomplete="one-time-code">
+      </div>
+
+      <div class="card">
+        <button id="submitBtn" disabled>Sign up</button>
+        <div id="msg"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+  "use strict";
+  const cfg = window.APP_CONFIG;
+  const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  let sid = params.get("s");               // one specific session
+  const seriesId = params.get("t");        // permanent weekly-schedule link
+
+  let S = null;              // session info
+  let serverOffset = 0;      // server clock - device clock (ms)
+  let photoData = null;      // JPEG data URL
+  let stream = null;
+  let bestFix = null;        // {lat,lng,acc,ts}
+  let watchId = null, watchTimer = null;
+  let map = null, userMarker = null, accCircle = null;
+  let submitting = false;
+
+  // ---------- utilities ----------
+  function serverNow() { return Date.now() + serverOffset; }
+  function fmtTime(d) { return new Date(d).toLocaleString([], { weekday:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }); }
+  function fmtClock(d) { return new Date(d).toLocaleTimeString([], { hour:"numeric", minute:"2-digit", second:"2-digit" }); }
+  function fmtDur(ms) {
+    ms = Math.max(0, ms); const s = Math.floor(ms / 1000);
+    const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+    return (d ? d + "d " : "") + String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(x).padStart(2, "0");
+  }
+  function haversine(lat1, lng1, lat2, lng2) {
+    const R = 6371008.8, r = Math.PI / 180;
+    const a = Math.sin((lat2 - lat1) * r / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lng2 - lng1) * r / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(a));
+  }
+  function deviceId() {
+    let id = null;
+    try { id = localStorage.getItem("tsu_device"); } catch (e) {}
+    if (!id) {
+      id = (crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => b.toString(16).padStart(2, "0")).join(""));
+      try { localStorage.setItem("tsu_device", id); } catch (e) {}
+    }
+    return id;
+  }
+  function setMsg(el, text, cls) { el.className = cls || ""; el.textContent = text; }
+  function isOpen() { if (!S) return false; const n = serverNow(); return n >= new Date(S.starts_at).getTime() && n <= new Date(S.ends_at).getTime(); }
+
+  // ---------- session ----------
+  async function resolveSeries() {
+    if (!seriesId) return true;
+    const { data, error } = await sb.rpc("get_series_current", { p_series: seriesId });
+    if (error || !data) return false;
+    if (data !== sid) {               // a new weekly occurrence became current
+      const first = sid === null;
+      sid = data;
+      if (!first) resetForNewSession();
+    }
+    return true;
+  }
+
+  function resetForNewSession() {
+    photoData = null; bestFix = null; stopLocation(); stopCamera();
+    $("photoPreview").style.display = "none"; $("camWrap").style.display = "none";
+    $("camBtn").classList.remove("hidden"); $("snapBtn").classList.add("hidden"); $("retakeBtn").classList.add("hidden");
+    setMsg($("camMsg"), "", "muted"); setMsg($("locMsg"), "", ""); setMsg($("msg"), "", ""); $("code").value = "";
+    $("formCards").style.display = "block"; $("doneCard").style.display = "none";
+    checkDone();
+  }
+
+  function checkDone() {
+    try {
+      const done = JSON.parse(localStorage.getItem("tsu_done_" + sid) || "null");
+      if (done) showDone(done.rank, done.at, done.dist);
+    } catch (e) {}
+  }
+
+  async function loadSession() {
+    if (!(await resolveSeries())) { sid = null; }
+    const { data, error } = sid ? await sb.rpc("get_session_public", { p_session: sid }) : { data: null, error: true };
+    if (error || !data || !data.length) {
+      $("noSession").style.display = "block"; $("app").classList.add("hidden");
+      $("subtitle").textContent = seriesId ? "No upcoming sessions in this schedule" : "Session not found";
+      return false;
+    }
+    S = data[0];
+    serverOffset = new Date(S.server_now).getTime() - Date.now();
+    $("title").textContent = S.title;
+    $("subtitle").textContent = "Sign-up radius: " + S.radius_m + " m";
+    $("windowText").textContent = "Sign-up window: " + fmtTime(S.starts_at) + " → " + fmtTime(S.ends_at);
+    $("countText").textContent = S.registered_count + " player(s) signed up so far";
+    $("codeCard").style.display = S.require_code ? "block" : "none";
+    return true;
+  }
+
+  function tick() {
+    if (!S) return;
+    const n = serverNow(), st = new Date(S.starts_at).getTime(), en = new Date(S.ends_at).getTime();
+    const box = $("statusBox");
+    if (n < st) { box.className = "status s-wait"; box.textContent = "Sign-up opens in " + fmtDur(st - n); }
+    else if (n <= en) { box.className = "status s-open"; box.textContent = "Sign-up is OPEN — closes in " + fmtDur(en - n); }
+    else { box.className = "status s-closed"; box.textContent = "Sign-up is closed"; }
+    updateSubmit();
+  }
+
+  function showDone(rank, at, dist) {
+    $("formCards").style.display = "none";
+    $("doneCard").style.display = "block";
+    $("rankNum").textContent = "#" + rank;
+    $("rankTime").textContent = "Signed up at " + fmtClock(at);
+    $("rankDist").textContent = dist != null ? Math.round(dist) + " m from the training point" : "";
+  }
+
+  // ---------- map ----------
+  let areaLayer = null;
+  function initMap() {
+    if (map) {                         // session changed: redraw the training area
+      if (areaLayer) map.removeLayer(areaLayer);
+      areaLayer = L.layerGroup([
+        L.circle([S.lat, S.lng], { radius: S.radius_m, color: "#1f8a4c", fillOpacity: 0.12 }),
+        L.circleMarker([S.lat, S.lng], { radius: 6, color: "#1f8a4c", fillOpacity: 1 }).bindTooltip("Training point")
+      ]).addTo(map);
+      return;
+    }
+    map = L.map("map", { zoomControl: true }).setView([S.lat, S.lng], 17);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+    areaLayer = L.layerGroup([
+      L.circle([S.lat, S.lng], { radius: S.radius_m, color: "#1f8a4c", fillOpacity: 0.12 }),
+      L.circleMarker([S.lat, S.lng], { radius: 6, color: "#1f8a4c", fillOpacity: 1 }).bindTooltip("Training point")
+    ]).addTo(map);
+  }
+  function showUserOnMap(f) {
+    if (!map) return;
+    if (!userMarker) {
+      userMarker = L.circleMarker([f.lat, f.lng], { radius: 7, color: "#1d4ed8", fillOpacity: 1 }).addTo(map).bindTooltip("You");
+      accCircle = L.circle([f.lat, f.lng], { radius: f.acc, color: "#1d4ed8", weight: 1, fillOpacity: 0.08 }).addTo(map);
+    } else { userMarker.setLatLng([f.lat, f.lng]); accCircle.setLatLng([f.lat, f.lng]).setRadius(f.acc); }
+    map.fitBounds(L.latLngBounds([[S.lat, S.lng], [f.lat, f.lng]]).pad(0.6), { maxZoom: 18 });
+  }
+
+  // ---------- camera ----------
+  async function openCamera() {
+    const camMsg = $("camMsg");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setMsg(camMsg, "This browser cannot open the camera. Use Chrome or Safari.", "bad"); return; }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+      const v = $("video"); v.srcObject = stream; await v.play();
+      $("camWrap").style.display = "block"; $("photoPreview").style.display = "none";
+      $("camBtn").classList.add("hidden"); $("snapBtn").classList.remove("hidden"); $("retakeBtn").classList.add("hidden");
+      setMsg(camMsg, "Look at the camera and tap “Take photo”.", "muted");
+    } catch (e) {
+      setMsg(camMsg, "Camera permission is needed: " + e.message, "bad");
+    }
+  }
+  function stopCamera() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
+  function takePhoto() {
+    const v = $("video");
+    if (!v.videoWidth) { setMsg($("camMsg"), "Camera not ready yet, try again.", "warn"); return; }
+    const side = Math.min(v.videoWidth, v.videoHeight), size = 480;
+    const c = $("canvas"); c.width = size; c.height = size;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, size, size);
+    const stamp = new Date(serverNow()).toLocaleString();
+    ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, size - 28, size, 28);
+    ctx.fillStyle = "#fff"; ctx.font = "16px sans-serif"; ctx.fillText(stamp, 8, size - 9);
+    photoData = c.toDataURL("image/jpeg", 0.75);
+    stopCamera();
+    $("photoPreview").src = photoData; $("photoPreview").style.display = "block"; $("camWrap").style.display = "none";
+    $("snapBtn").classList.add("hidden"); $("retakeBtn").classList.remove("hidden");
+    setMsg($("camMsg"), "Photo captured ✓", "ok");
+    updateSubmit();
+  }
+  function retake() { photoData = null; updateSubmit(); openCamera(); }
+
+  // ---------- location (best of several high-accuracy readings) ----------
+  function startLocation() {
+    const el = $("locMsg");
+    if (!navigator.geolocation) { setMsg(el, "This browser has no location support.", "bad"); return; }
+    stopLocation();
+    bestFix = null; updateSubmit();
+    const target = Math.min(10, S.max_accuracy_m);
+    const started = Date.now();
+    $("locBtn").disabled = true;
+    setMsg(el, "Getting a precise GPS fix… keep the page open.", "warn");
+    watchId = navigator.geolocation.watchPosition(function (pos) {
+      const f = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy, ts: pos.timestamp || Date.now() };
+      if (!bestFix || f.acc <= bestFix.acc) bestFix = f;
+      renderFix(false);
+      if (bestFix.acc <= target && Date.now() - started > 4000) finishLocation();
+    }, function (err) {
+      const t = err.code === 1 ? "Location permission denied. Allow location (precise) for this site in your browser settings." :
+                err.code === 3 ? "Location timed out. Move to an open area and try again." : "Location error: " + err.message;
+      setMsg(el, t, "bad"); stopLocation();
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    watchTimer = setTimeout(finishLocation, 25000);
+  }
+  function stopLocation() {
+    if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+    if (watchTimer) { clearTimeout(watchTimer); watchTimer = null; }
+    $("locBtn").disabled = false;
+  }
+  function finishLocation() { stopLocation(); renderFix(true); }
+  function fixProblem() {
+    if (!bestFix) return "No location yet.";
+    if (bestFix.acc > S.max_accuracy_m) return "GPS accuracy " + Math.round(bestFix.acc) + " m — needs " + S.max_accuracy_m + " m or better.";
+    const d = haversine(S.lat, S.lng, bestFix.lat, bestFix.lng);
+    if (d > S.radius_m) return "You are " + Math.round(d) + " m away — must be within " + S.radius_m + " m.";
+    return null;
+  }
+  function renderFix(final) {
+    if (!bestFix) return;
+    const d = haversine(S.lat, S.lng, bestFix.lat, bestFix.lng);
+    const p = fixProblem();
+    const base = "Distance: " + Math.round(d) + " m · GPS accuracy: ±" + Math.round(bestFix.acc) + " m. ";
+    if (!final) setMsg($("locMsg"), base + "Improving…", "warn");
+    else if (p) setMsg($("locMsg"), base + p, "bad");
+    else setMsg($("locMsg"), base + "You are inside the training area ✓", "ok");
+    showUserOnMap(bestFix);
+    updateSubmit();
+  }
+
+  // ---------- submit ----------
+  function updateSubmit() {
+    const codeOk = !S || !S.require_code || /^\d{6}$/.test($("code").value.trim());
+    const ready = isOpen() && photoData && bestFix && !fixProblem() && codeOk && !submitting && watchId === null;
+    $("submitBtn").disabled = !ready;
+  }
+  async function submit() {
+    const msg = $("msg");
+    if (bestFix && Date.now() - bestFix.ts > 60000) { setMsg(msg, "Your location is more than a minute old — tap “Get my location” again.", "warn"); bestFix = null; updateSubmit(); return; }
+    submitting = true; updateSubmit(); setMsg(msg, "Submitting…", "muted");
+    const { data, error } = await sb.rpc("register_player", {
+      p_session: sid,
+      p_name: $("name").value,
+      p_phone: $("phone").value,
+      p_device: deviceId(),
+      p_photo: photoData,
+      p_lat: bestFix.lat,
+      p_lng: bestFix.lng,
+      p_accuracy: bestFix.acc,
+      p_fix_age_ms: Math.max(0, Math.round(Date.now() - bestFix.ts)),
+      p_code: S.require_code ? $("code").value.trim() : null,
+      p_user_agent: navigator.userAgent.slice(0, 300)
+    });
+    submitting = false;
+    if (error) { setMsg(msg, error.message, "bad"); updateSubmit(); return; }
+    const r = data[0];
+    try { localStorage.setItem("tsu_done_" + sid, JSON.stringify({ rank: r.out_rank, at: r.out_registered_at, dist: r.out_distance_m })); } catch (e) {}
+    showDone(r.out_rank, r.out_registered_at, r.out_distance_m);
+  }
+
+  // ---------- start ----------
+  async function start() {
+    if (!sid && !seriesId) { $("noSession").style.display = "block"; $("subtitle").textContent = "No session selected"; return; }
+    if (!(await loadSession())) return;
+    $("app").classList.remove("hidden");
+    initMap();
+    checkDone();
+    tick(); setInterval(tick, 1000);
+    // re-sync server clock, count, and (for weekly links) the current occurrence
+    setInterval(async function () {
+      const before = sid;
+      if (await loadSession()) { $("noSession").style.display = "none"; $("app").classList.remove("hidden"); if (sid !== before) initMap(); }
+    }, 30000);
+    $("camBtn").onclick = openCamera;
+    $("snapBtn").onclick = takePhoto;
+    $("retakeBtn").onclick = retake;
+    $("locBtn").onclick = startLocation;
+    $("code").oninput = updateSubmit;
+    $("submitBtn").onclick = submit;
+    if (location.protocol !== "https:" && location.hostname !== "localhost") {
+      setMsg($("msg"), "This page must be opened over https:// for camera and GPS to work.", "bad");
+    }
+  }
+  start();
+})();
+</script>
+</body>
+</html>

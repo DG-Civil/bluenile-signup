@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coach – Training Sign-Up</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --bg:#f4f6f8; --card:#fff; --ink:#1b2430; --muted:#5d6b7a; --ok:#1f8a4c; --bad:#c0392b; --warn:#b9770e; --brand:#1d4ed8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--brand); color:#fff; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:1.2rem; }
+  main { max-width:1100px; margin:0 auto; padding:12px; }
+  .card { background:var(--card); border-radius:12px; padding:16px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .card h2 { margin:0 0 10px; font-size:1.1rem; }
+  label { display:block; font-weight:600; margin:10px 0 4px; font-size:.9rem; }
+  input, select { width:100%; padding:10px; font-size:1rem; border:1px solid #cdd5df; border-radius:8px; background:#fff; }
+  input[type=checkbox] { width:auto; }
+  button { padding:10px 14px; font-size:.95rem; border:0; border-radius:8px; background:var(--brand); color:#fff; cursor:pointer; }
+  button.secondary { background:#e5e9f0; color:var(--ink); }
+  button.danger { background:var(--bad); }
+  button.link { background:none; color:var(--brand); padding:4px 0; text-decoration:underline; }
+  button:disabled { opacity:.45; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:0 12px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  .days { display:flex; gap:6px; flex-wrap:wrap; }
+  .days label { font-weight:500; margin:0; padding:8px 10px; border:1px solid #cdd5df; border-radius:8px; cursor:pointer; display:flex; gap:4px; align-items:center; }
+  #map { height:320px; border-radius:10px; margin-top:10px; }
+  table { width:100%; border-collapse:collapse; font-size:.92rem; }
+  th, td { padding:8px; border-bottom:1px solid #e5e9f0; text-align:left; vertical-align:middle; }
+  th { background:#f0f3f7; }
+  .thumb { width:56px; height:56px; object-fit:cover; border-radius:8px; cursor:pointer; background:#ddd; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:.8rem; font-weight:600; }
+  .p-open { background:#e6f6ec; color:var(--ok); } .p-wait { background:#fff6e0; color:var(--warn); } .p-closed { background:#fdecea; color:var(--bad); }
+  .p-weekly { background:#e8eefc; color:var(--brand); }
+  .muted { color:var(--muted); font-size:.9rem; }
+  .bad { color:var(--bad); font-weight:600; } .ok { color:var(--ok); font-weight:600; }
+  .hidden { display:none !important; }
+  .codeBig { font-size:4.5rem; font-weight:800; letter-spacing:.15em; text-align:center; font-variant-numeric:tabular-nums; }
+  .bar { height:8px; background:#e5e9f0; border-radius:4px; overflow:hidden; }
+  .bar > div { height:100%; background:var(--brand); transition:width 1s linear; }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.75); display:none; align-items:center; justify-content:center; z-index:9999; padding:12px; }
+  .overlay img.big { max-width:92vw; max-height:88vh; border-radius:10px; }
+  .modal { background:#fff; border-radius:12px; padding:18px; max-width:460px; width:100%; text-align:center; }
+  .linkBox { word-break:break-all; background:#f0f3f7; padding:8px; border-radius:6px; font-family:monospace; font-size:.85rem; text-align:left; }
+  #fullCode { position:fixed; inset:0; background:#fff; z-index:9998; display:none; flex-direction:column; align-items:center; justify-content:center; }
+  #fullCode .codeBig { font-size:22vw; }
+  .authCard { max-width:420px; margin:30px auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Coach Dashboard</h1>
+  <div class="row" style="margin:0">
+    <span id="who" style="color:#dbe4ff;font-size:.9rem"></span>
+    <button id="changePwBtn" class="secondary hidden">Change password</button>
+    <button id="logoutBtn" class="secondary hidden">Log out</button>
+  </div>
+</header>
+
+<main>
+  <!-- ============ Account: login / create / forgot / new password ============ -->
+  <div class="card authCard" id="loginCard">
+    <h2>Coach login</h2>
+    <label for="email">Email</label><input id="email" type="email" autocomplete="username">
+    <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
+    <div class="row"><button id="loginBtn">Log in</button></div>
+    <div id="loginMsg" style="margin-top:8px"></div>
+    <div class="row" style="justify-content:space-between">
+      <button class="link" id="toSignupBtn">Create coach account</button>
+      <button class="link" id="toForgotBtn">Forgot password?</button>
+    </div>
+  </div>
+
+  <div class="card authCard hidden" id="signupCard">
+    <h2>Create coach account</h2>
+    <label for="suEmail">Email</label><input id="suEmail" type="email" autocomplete="email">
+    <label for="suPw">Password (at least 8 characters)</label><input id="suPw" type="password" autocomplete="new-password">
+    <label for="suPw2">Confirm password</label><input id="suPw2" type="password" autocomplete="new-password">
+    <div class="row"><button id="signupBtn">Create account</button></div>
+    <div id="signupMsg" style="margin-top:8px"></div>
+    <div class="row"><button class="link" data-back>Back to login</button></div>
+  </div>
+
+  <div class="card authCard hidden" id="forgotCard">
+    <h2>Reset password</h2>
+    <div class="muted">Enter your email and we'll send you a link to set a new password.</div>
+    <label for="fgEmail">Email</label><input id="fgEmail" type="email" autocomplete="email">
+    <div class="row"><button id="forgotBtn">Send reset link</button></div>
+    <div id="forgotMsg" style="margin-top:8px"></div>
+    <div class="row"><button class="link" data-back>Back to login</button></div>
+  </div>
+
+  <div class="card authCard hidden" id="newPwCard">
+    <h2>Set a new password</h2>
+    <label for="npPw">New password (at least 8 characters)</label><input id="npPw" type="password" autocomplete="new-password">
+    <label for="npPw2">Confirm new password</label><input id="npPw2" type="password" autocomplete="new-password">
+    <div class="row"><button id="newPwBtn">Save password</button><button id="newPwCancel" class="secondary">Cancel</button></div>
+    <div id="newPwMsg" style="margin-top:8px"></div>
+  </div>
+
+  <!-- ============ App ============ -->
+  <div id="appArea" class="hidden">
+    <!-- Editor -->
+    <div class="card">
+      <h2 id="formTitle">New training</h2>
+      <div class="grid">
+        <div><label for="fTitle">Title</label><input id="fTitle" placeholder="Tuesday training"></div>
+        <div><label for="fRepeat">Repeat</label>
+          <select id="fRepeat"><option value="once">One time</option><option value="weekly">Weekly (recurring)</option></select></div>
+      </div>
+
+      <div id="onceFields" class="grid">
+        <div><label for="fStart">Sign-up opens</label><input id="fStart" type="datetime-local"></div>
+        <div><label for="fEnd">Sign-up closes</label><input id="fEnd" type="datetime-local"></div>
+      </div>
+
+      <div id="weeklyFields" class="hidden">
+        <label>Days</label>
+        <div class="days" id="fDays">
+          <label><input type="checkbox" value="0">Sun</label><label><input type="checkbox" value="1">Mon</label>
+          <label><input type="checkbox" value="2">Tue</label><label><input type="checkbox" value="3">Wed</label>
+          <label><input type="checkbox" value="4">Thu</label><label><input type="checkbox" value="5">Fri</label>
+          <label><input type="checkbox" value="6">Sat</label>
+        </div>
+        <div class="grid">
+          <div><label for="fEvery">Every</label>
+            <select id="fEvery"><option value="1">week</option><option value="2">2 weeks</option><option value="3">3 weeks</option><option value="4">4 weeks</option></select></div>
+          <div><label for="fOpen">Sign-up opens (time)</label><input id="fOpen" type="time" value="17:30"></div>
+          <div><label for="fClose">Sign-up closes (time)</label><input id="fClose" type="time" value="18:15"></div>
+          <div><label for="fFrom">First date</label><input id="fFrom" type="date"></div>
+          <div><label for="fUntil">Last date (max ~13 months)</label><input id="fUntil" type="date"></div>
+          <div><label for="fTz">Time zone</label><input id="fTz"></div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div><label for="fRadius">Radius (m)</label><input id="fRadius" type="number" min="10" max="5000" value="100"></div>
+        <div><label for="fAcc">Max GPS error allowed (m)</label><input id="fAcc" type="number" min="5" max="500" value="50"></div>
+        <div><label for="fLat">Latitude</label><input id="fLat" type="number" step="0.000001"></div>
+        <div><label for="fLng">Longitude</label><input id="fLng" type="number" step="0.000001"></div>
+        <div><label>&nbsp;</label><label style="font-weight:400"><input id="fCode" type="checkbox" checked> Require rotating on-site code</label></div>
+      </div>
+      <div class="row">
+        <button id="hereBtn" class="secondary">Use my current location</button>
+        <span id="hereMsg" class="muted">Or click / drag on the map to set the training point.</span>
+      </div>
+      <div id="map"></div>
+      <div class="row">
+        <button id="saveBtn">Create</button>
+        <button id="cancelEditBtn" class="secondary hidden">Cancel edit</button>
+        <span id="saveMsg"></span>
+      </div>
+    </div>
+
+    <!-- Weekly schedules -->
+    <div class="card">
+      <h2>Weekly schedules</h2>
+      <div class="muted" style="margin-bottom:8px">Each schedule has one permanent player link / QR code that always opens the current or next session.</div>
+      <div id="seriesList" class="muted">Loading…</div>
+    </div>
+
+    <!-- Sessions -->
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-top:0">
+        <h2 style="margin:0">Sessions</h2>
+        <select id="sessFilter" style="width:auto">
+          <option value="soon">Open now &amp; next 7 days</option>
+          <option value="upcoming">All upcoming</option>
+          <option value="past">Past</option>
+        </select>
+      </div>
+      <div id="sessionsList" class="muted" style="margin-top:10px">Loading…</div>
+    </div>
+
+    <!-- Session detail -->
+    <div class="card hidden" id="detailCard">
+      <div class="row" style="justify-content:space-between;margin-top:0">
+        <h2 id="dTitle" style="margin:0"></h2>
+        <button id="closeDetailBtn" class="secondary">Close</button>
+      </div>
+      <div class="muted" id="dInfo" style="margin-top:6px"></div>
+      <div class="grid" style="margin-top:12px">
+        <div>
+          <label id="dLinkLabel">Player sign-up link</label>
+          <div class="linkBox" id="dLink"></div>
+          <div class="row"><button id="copyBtn" class="secondary">Copy link</button><span id="copyMsg" class="muted"></span></div>
+          <img id="dQr" alt="QR code" style="margin-top:10px;width:200px;height:200px">
+        </div>
+        <div id="codePanel">
+          <label>Current check-in code (show this at the field)</label>
+          <div class="codeBig" id="codeNow">------</div>
+          <div class="bar"><div id="codeBar" style="width:100%"></div></div>
+          <div class="row"><button id="fullCodeBtn" class="secondary">Full screen code</button></div>
+        </div>
+      </div>
+      <div class="row">
+        <button id="refreshBtn" class="secondary">Refresh</button>
+        <button id="csvBtn" class="secondary">Download CSV</button>
+        <button id="closeNowBtn" class="danger">Close sign-up now</button>
+        <span id="dMsg"></span>
+      </div>
+      <h3 style="margin:16px 0 6px">Ranked by arrival (server time) — <span id="regCount">0</span> player(s)</h3>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>#</th><th>Photo</th><th>Name</th><th>Phone</th><th>Signed up</th><th>Distance</th><th>GPS ±</th><th></th></tr></thead>
+          <tbody id="regBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="overlay" id="lightbox"><img class="big" id="lightImg" alt=""></div>
+<div class="overlay" id="linkModal">
+  <div class="modal" onclick="event.stopPropagation()">
+    <h2 id="lmTitle" style="margin-top:0"></h2>
+    <div class="muted" style="margin-bottom:8px">Permanent link — share it once, it works every week.</div>
+    <div class="linkBox" id="lmLink"></div>
+    <div class="row" style="justify-content:center"><button id="lmCopy" class="secondary">Copy link</button><button id="lmClose" class="secondary">Close</button></div>
+    <img id="lmQr" alt="QR code" style="margin-top:10px;width:260px;height:260px">
+  </div>
+</div>
+<div id="fullCode"><div class="muted" id="fullTitle" style="font-size:1.5rem"></div><div class="codeBig" id="fullCodeNum">------</div><div class="muted">Tap anywhere to exit</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+  "use strict";
+  const cfg = window.APP_CONFIG;
+  const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+  const $ = (id) => document.getElementById(id);
+  const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const BROWSER_TZ = (Intl.DateTimeFormat().resolvedOptions().timeZone) || "UTC";
+  const COACH_URL = location.href.split("#")[0].split("?")[0];
+
+  let appShown = false, recovering = false, map = null, marker = null, circle = null;
+  let editing = null;               // {kind:'session'|'series', id}
+  let sessions = [], seriesList = [], current = null;
+  let regTimer = null, codeTimer = null, regs = [];
+  const photoCache = {};
+
+  // ---------- utils ----------
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
+  function setMsg(el, t, cls) { el.className = cls || ""; el.textContent = t; }
+  function toLocalInput(iso) { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
+  function toDateInput(d) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  function fmt(d) { return new Date(d).toLocaleString([], { weekday:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }); }
+  function fmtSec(d) { const x = new Date(d); return x.toLocaleTimeString([], { hour:"numeric", minute:"2-digit", second:"2-digit" }) + "." + String(x.getMilliseconds()).padStart(3, "0"); }
+  function fmtClock(t) { const [h, m] = t.split(":").map(Number); const d = new Date(2000, 0, 1, h, m); return d.toLocaleTimeString([], { hour:"numeric", minute:"2-digit" }); }
+  function fmtDate(d) { return new Date(d + "T12:00:00").toLocaleDateString([], { month:"short", day:"numeric", year:"numeric" }); }
+  function statusOf(s) {
+    const n = Date.now(), a = new Date(s.starts_at).getTime(), b = new Date(s.ends_at).getTime();
+    if (n < a) return ['<span class="pill p-wait">Upcoming</span>', "wait"];
+    if (n <= b) return ['<span class="pill p-open">Open</span>', "open"];
+    return ['<span class="pill p-closed">Closed</span>', "closed"];
+  }
+  function playerBase() { return new URL("index.html", location.href).href.split("?")[0]; }
+  function sessionLink(id) { return playerBase() + "?s=" + id; }
+  function seriesLink(id) { return playerBase() + "?t=" + id; }
+  function qr(url, size) { return "https://api.qrserver.com/v1/create-qr-code/?size=" + size + "x" + size + "&data=" + encodeURIComponent(url); }
+  function seriesText(s) {
+    const days = s.days_of_week.slice().sort().map(d => DAY[d]).join(", ");
+    const every = s.every_weeks === 1 ? "every week" : "every " + s.every_weeks + " weeks";
+    return days + " · " + fmtClock(s.open_time) + "–" + fmtClock(s.close_time) + " · " + every;
+  }
+
+  // ---------- account screens ----------
+  const AUTH_CARDS = ["loginCard", "signupCard", "forgotCard", "newPwCard"];
+  function showCard(id) {
+    AUTH_CARDS.forEach(c => $(c).classList.toggle("hidden", c !== id));
+    $("appArea").classList.toggle("hidden", id !== null);
+  }
+  function showLogin() {
+    appShown = false; stopDetail();
+    showCard("loginCard");
+    $("logoutBtn").classList.add("hidden"); $("changePwBtn").classList.add("hidden"); $("who").textContent = "";
+  }
+  function showApp(session) {
+    appShown = true; showCard(null);
+    $("logoutBtn").classList.remove("hidden"); $("changePwBtn").classList.remove("hidden");
+    $("who").textContent = session.user.email;
+    setTimeout(function () { initMap(); resetForm(); loadAll(); }, 0);
+  }
+
+  sb.auth.onAuthStateChange(function (event, session) {
+    if (event === "PASSWORD_RECOVERY") { recovering = true; showCard("newPwCard"); $("appArea").classList.add("hidden"); return; }
+    if (recovering) return;
+    if (session && !appShown) showApp(session);
+    if (!session) showLogin();
+  });
+
+  async function login() {
+    const el = $("loginMsg");
+    const email = $("email").value.trim(), pw = $("password").value;
+    if (!email || !pw) return setMsg(el, "Enter your email and password.", "bad");
+    setMsg(el, "Logging in…", "muted");
+    const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+    if (error) {
+      const m = /confirm/i.test(error.message) ? "Please confirm your email first (check your inbox), then log in." :
+                /invalid/i.test(error.message) ? "Wrong email or password." : error.message;
+      setMsg(el, m, "bad");
+    } else setMsg(el, "", "");
+  }
+  async function signup() {
+    const el = $("signupMsg");
+    const email = $("suEmail").value.trim(), pw = $("suPw").value, pw2 = $("suPw2").value;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return setMsg(el, "Enter a valid email.", "bad");
+    if (pw.length < 8) return setMsg(el, "Password must be at least 8 characters.", "bad");
+    if (pw !== pw2) return setMsg(el, "Passwords do not match.", "bad");
+    setMsg(el, "Creating account…", "muted");
+    const { data, error } = await sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: COACH_URL } });
+    if (error) return setMsg(el, error.message, "bad");
+    if (data.session) { setMsg(el, "Account created ✓", "ok"); return; }   // email confirmation is off -> logged in
+    if (data.user && data.user.identities && data.user.identities.length === 0)
+      return setMsg(el, "An account with this email already exists. Log in or reset your password.", "bad");
+    setMsg(el, "Account created. Check your email and click the confirmation link, then log in.", "ok");
+  }
+  async function forgot() {
+    const el = $("forgotMsg"), email = $("fgEmail").value.trim();
+    if (!email) return setMsg(el, "Enter your email.", "bad");
+    setMsg(el, "Sending…", "muted");
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: COACH_URL });
+    if (error) return setMsg(el, error.message, "bad");
+    setMsg(el, "If that email has an account, a reset link is on its way. Open it on this device.", "ok");
+  }
+  async function saveNewPw() {
+    const el = $("newPwMsg"), pw = $("npPw").value, pw2 = $("npPw2").value;
+    if (pw.length < 8) return setMsg(el, "Password must be at least 8 characters.", "bad");
+    if (pw !== pw2) return setMsg(el, "Passwords do not match.", "bad");
+    setMsg(el, "Saving…", "muted");
+    const { error } = await sb.auth.updateUser({ password: pw });
+    if (error) return setMsg(el, error.message, "bad");
+    setMsg(el, "Password saved ✓", "ok");
+    $("npPw").value = ""; $("npPw2").value = "";
+    recovering = false;
+    history.replaceState(null, "", COACH_URL);
+    const { data } = await sb.auth.getSession();
+    setTimeout(() => { setMsg(el, "", ""); data.session ? showApp(data.session) : showLogin(); }, 900);
+  }
+  async function cancelNewPw() {
+    recovering = false; setMsg($("newPwMsg"), "", "");
+    const { data } = await sb.auth.getSession();
+    data.session ? showApp(data.session) : showLogin();
+  }
+
+  // ---------- map / location ----------
+  function initMap() {
+    if (map) { map.invalidateSize(); return; }
+    map = L.map("map").setView([20, 0], 2);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+    map.on("click", e => setPoint(e.latlng.lat, e.latlng.lng, false));
+    $("fRadius").addEventListener("input", () => { if (circle) circle.setRadius(Number($("fRadius").value) || 0); });
+    $("fLat").addEventListener("change", fromInputs); $("fLng").addEventListener("change", fromInputs);
+  }
+  function fromInputs() { const a = parseFloat($("fLat").value), b = parseFloat($("fLng").value); if (isFinite(a) && isFinite(b)) setPoint(a, b, true); }
+  function setPoint(lat, lng, zoom) {
+    $("fLat").value = lat.toFixed(6); $("fLng").value = lng.toFixed(6);
+    const r = Number($("fRadius").value) || 100;
+    if (!marker) {
+      marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+      marker.on("dragend", () => { const p = marker.getLatLng(); setPoint(p.lat, p.lng, false); });
+      circle = L.circle([lat, lng], { radius: r, color: "#1f8a4c", fillOpacity: 0.12 }).addTo(map);
+    } else { marker.setLatLng([lat, lng]); circle.setLatLng([lat, lng]).setRadius(r); }
+    if (zoom) map.setView([lat, lng], 18);
+  }
+  function useMyLocation() {
+    const el = $("hereMsg");
+    if (!navigator.geolocation) { setMsg(el, "No location support in this browser.", "bad"); return; }
+    let best = null; const t0 = Date.now();
+    setMsg(el, "Collecting GPS readings (up to 20 s)…", "muted");
+    const id = navigator.geolocation.watchPosition(function (p) {
+      if (!best || p.coords.accuracy <= best.coords.accuracy) best = p;
+      setMsg(el, "Best so far: ±" + Math.round(best.coords.accuracy) + " m", "muted");
+      setPoint(best.coords.latitude, best.coords.longitude, true);
+      if (best.coords.accuracy <= 5 && Date.now() - t0 > 4000) done();
+    }, function (e) { setMsg(el, "Location error: " + e.message, "bad"); done(); },
+       { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    const tm = setTimeout(done, 20000);
+    function done() {
+      navigator.geolocation.clearWatch(id); clearTimeout(tm);
+      if (best) setMsg(el, "Point set from your GPS (±" + Math.round(best.coords.accuracy) + " m). Drag the pin to fine-tune.", "ok");
+    }
+  }
+
+  // ---------- editor ----------
+  function setRepeat(kind) {
+    $("fRepeat").value = kind;
+    $("onceFields").classList.toggle("hidden", kind !== "once");
+    $("weeklyFields").classList.toggle("hidden", kind !== "weekly");
+  }
+  function setDays(arr) { $("fDays").querySelectorAll("input").forEach(cb => cb.checked = arr.indexOf(Number(cb.value)) >= 0); }
+  function getDays() { return Array.from($("fDays").querySelectorAll("input:checked")).map(cb => Number(cb.value)); }
+
+  function resetForm() {
+    editing = null;
+    $("formTitle").textContent = "New training"; $("saveBtn").textContent = "Create";
+    $("cancelEditBtn").classList.add("hidden"); $("fRepeat").disabled = false;
+    const now = new Date(); now.setSeconds(0, 0);
+    $("fTitle").value = "";
+    $("fStart").value = toLocalInput(now.toISOString());
+    $("fEnd").value = toLocalInput(new Date(now.getTime() + 3600000).toISOString());
+    const until = new Date(now); until.setMonth(until.getMonth() + 3);
+    $("fFrom").value = toDateInput(now); $("fUntil").value = toDateInput(until);
+    $("fOpen").value = "17:30"; $("fClose").value = "18:15"; $("fEvery").value = "1"; $("fTz").value = BROWSER_TZ;
+    setDays([now.getDay()]);
+    $("fRadius").value = 100; $("fAcc").value = 50; $("fCode").checked = true;
+    setRepeat("once");
+    setMsg($("saveMsg"), "", "");
+  }
+  function editSession(id) {
+    const s = sessions.find(x => x.id === id); if (!s) return;
+    editing = { kind: "session", id };
+    setRepeat("once"); $("fRepeat").disabled = true;
+    $("formTitle").textContent = "Edit session: " + s.title + (s.series_id ? " (this date only)" : "");
+    $("saveBtn").textContent = "Save changes"; $("cancelEditBtn").classList.remove("hidden");
+    $("fTitle").value = s.title; $("fStart").value = toLocalInput(s.starts_at); $("fEnd").value = toLocalInput(s.ends_at);
+    $("fRadius").value = s.radius_m; $("fAcc").value = s.max_accuracy_m; $("fCode").checked = s.require_code;
+    setPoint(s.lat, s.lng, true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function editSeries(id) {
+    const s = seriesList.find(x => x.id === id); if (!s) return;
+    editing = { kind: "series", id };
+    setRepeat("weekly"); $("fRepeat").disabled = true;
+    $("formTitle").textContent = "Edit weekly schedule: " + s.title;
+    $("saveBtn").textContent = "Save schedule"; $("cancelEditBtn").classList.remove("hidden");
+    $("fTitle").value = s.title; setDays(s.days_of_week); $("fEvery").value = String(s.every_weeks);
+    $("fOpen").value = s.open_time.slice(0, 5); $("fClose").value = s.close_time.slice(0, 5);
+    $("fFrom").value = s.start_date; $("fUntil").value = s.end_date; $("fTz").value = s.time_zone;
+    $("fRadius").value = s.radius_m; $("fAcc").value = s.max_accuracy_m; $("fCode").checked = s.require_code;
+    setPoint(s.lat, s.lng, true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function commonFields(el) {
+    const title = $("fTitle").value.trim();
+    const lat = parseFloat($("fLat").value), lng = parseFloat($("fLng").value);
+    const radius = parseInt($("fRadius").value, 10), acc = parseInt($("fAcc").value, 10);
+    if (!title) { setMsg(el, "Enter a title.", "bad"); return null; }
+    if (!isFinite(lat) || !isFinite(lng)) { setMsg(el, "Set the training location on the map.", "bad"); return null; }
+    if (!(radius >= 10 && radius <= 5000)) { setMsg(el, "Radius must be 10–5000 m.", "bad"); return null; }
+    if (!(acc >= 5 && acc <= 500)) { setMsg(el, "Max GPS error must be 5–500 m.", "bad"); return null; }
+    return { title, lat, lng, radius_m: radius, max_accuracy_m: acc, require_code: $("fCode").checked };
+  }
+
+  async function save() {
+    const el = $("saveMsg");
+    const c = commonFields(el); if (!c) return;
+    const kind = editing ? editing.kind : ($("fRepeat").value === "weekly" ? "series" : "session");
+    setMsg(el, "Saving…", "muted");
+
+    if (kind === "session") {
+      const st = $("fStart").value, en = $("fEnd").value;
+      if (!st || !en || new Date(en) <= new Date(st)) return setMsg(el, "Closing time must be after opening time.", "bad");
+      const payload = Object.assign({}, c, { starts_at: new Date(st).toISOString(), ends_at: new Date(en).toISOString() });
+      const res = editing ? await sb.from("training_sessions").update(payload).eq("id", editing.id)
+                          : await sb.from("training_sessions").insert(payload);
+      if (res.error) return setMsg(el, res.error.message, "bad");
+    } else {
+      const days = getDays(), open = $("fOpen").value, close = $("fClose").value;
+      const from = $("fFrom").value, until = $("fUntil").value, tz = $("fTz").value.trim() || BROWSER_TZ;
+      if (!days.length) return setMsg(el, "Pick at least one day.", "bad");
+      if (!open || !close || close <= open) return setMsg(el, "Closing time must be after opening time (same day).", "bad");
+      if (!from || !until || until < from) return setMsg(el, "Last date must be on or after the first date.", "bad");
+      if ((new Date(until) - new Date(from)) / 86400000 > 400) return setMsg(el, "A schedule can cover at most about 13 months. Extend it later by editing the last date.", "bad");
+      if (editing && !confirm("Rebuild all future sessions of this schedule with the new settings? Sessions that are open or finished are kept.")) return setMsg(el, "", "");
+      const { error } = await sb.rpc("save_series", {
+        p_id: editing ? editing.id : null, p_title: c.title, p_days: days, p_every_weeks: Number($("fEvery").value),
+        p_open: open, p_close: close, p_tz: tz, p_start: from, p_end: until,
+        p_lat: c.lat, p_lng: c.lng, p_radius: c.radius_m, p_max_acc: c.max_accuracy_m, p_require_code: c.require_code
+      });
+      if (error) return setMsg(el, error.message, "bad");
+    }
+    const wasEditing = editing, openId = current ? current.id : null;
+    resetForm();
+    setMsg(el, wasEditing ? "Saved ✓" : (kind === "series" ? "Weekly schedule created ✓" : "Session created ✓"), "ok");
+    await loadAll();
+    if (openId && sessions.find(x => x.id === openId)) openSession(openId); else if (openId) stopDetail();
+  }
+
+  // ---------- lists ----------
+  async function loadAll() { await Promise.all([loadSeries(), loadSessions()]); }
+
+  async function loadSeries() {
+    const { data, error } = await sb.from("training_series")
+      .select("id,title,days_of_week,every_weeks,open_time,close_time,time_zone,start_date,end_date,lat,lng,radius_m,max_accuracy_m,require_code")
+      .order("created_at", { ascending: false });
+    const box = $("seriesList");
+    if (error) { box.innerHTML = '<span class="bad">' + esc(error.message) + "</span>"; return; }
+    seriesList = data || [];
+    if (!seriesList.length) { box.innerHTML = "No weekly schedules yet. Choose “Weekly (recurring)” above to create one."; return; }
+    box.innerHTML = "<table><thead><tr><th>Title</th><th>Schedule</th><th>Dates</th><th>Radius</th><th></th></tr></thead><tbody>" +
+      seriesList.map(s => "<tr><td>" + esc(s.title) + "</td><td>" + esc(seriesText(s)) + "<div class='muted'>" + esc(s.time_zone) + "</div></td><td>" +
+        fmtDate(s.start_date) + " → " + fmtDate(s.end_date) + "</td><td>" + s.radius_m + " m</td><td style='white-space:nowrap'>" +
+        '<button data-slink="' + s.id + '">Link / QR</button> <button class="secondary" data-sedit="' + s.id + '">Edit</button> ' +
+        '<button class="danger" data-sdel="' + s.id + '">Delete</button></td></tr>').join("") + "</tbody></table>";
+    box.querySelectorAll("[data-slink]").forEach(b => b.onclick = () => showLinkModal(b.dataset.slink));
+    box.querySelectorAll("[data-sedit]").forEach(b => b.onclick = () => editSeries(b.dataset.sedit));
+    box.querySelectorAll("[data-sdel]").forEach(b => b.onclick = () => deleteSeries(b.dataset.sdel));
+  }
+
+  async function loadSessions() {
+    const f = $("sessFilter").value, nowIso = new Date().toISOString();
+    let q = sb.from("training_sessions").select("id,series_id,title,starts_at,ends_at,lat,lng,radius_m,max_accuracy_m,require_code");
+    if (f === "past") q = q.lt("ends_at", nowIso).order("starts_at", { ascending: false }).limit(100);
+    else {
+      q = q.gte("ends_at", nowIso).order("starts_at", { ascending: true });
+      if (f === "soon") q = q.lte("starts_at", new Date(Date.now() + 7 * 86400000).toISOString());
+      else q = q.limit(200);
+    }
+    const { data, error } = await q;
+    const box = $("sessionsList");
+    if (error) { box.innerHTML = '<span class="bad">' + esc(error.message) + "</span>"; return; }
+    sessions = data || [];
+    if (!sessions.length) { box.innerHTML = f === "past" ? "No past sessions." : "Nothing scheduled in this range."; return; }
+    box.innerHTML = "<table><thead><tr><th>Title</th><th>Status</th><th>Opens</th><th>Closes</th><th>Radius</th><th></th></tr></thead><tbody>" +
+      sessions.map(s => "<tr><td>" + esc(s.title) + (s.series_id ? ' <span class="pill p-weekly">weekly</span>' : "") + "</td><td>" +
+        statusOf(s)[0] + "</td><td>" + fmt(s.starts_at) + "</td><td>" + fmt(s.ends_at) + "</td><td>" + s.radius_m +
+        " m</td><td style='white-space:nowrap'>" +
+        '<button data-open="' + s.id + '">Open</button> <button class="secondary" data-edit="' + s.id + '">Edit</button> ' +
+        '<button class="danger" data-del="' + s.id + '">Delete</button></td></tr>').join("") + "</tbody></table>";
+    box.querySelectorAll("[data-open]").forEach(b => b.onclick = () => openSession(b.dataset.open));
+    box.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editSession(b.dataset.edit));
+    box.querySelectorAll("[data-del]").forEach(b => b.onclick = () => deleteSession(b.dataset.del));
+  }
+
+  async function deleteSession(id) {
+    const s = sessions.find(x => x.id === id);
+    if (!confirm("Delete \"" + (s ? s.title + " — " + fmt(s.starts_at) : "") + "\" and its sign-ups?")) return;
+    const { error } = await sb.from("training_sessions").delete().eq("id", id);
+    if (error) return alert(error.message);
+    if (current && current.id === id) stopDetail();
+    loadSessions();
+  }
+  async function deleteSeries(id) {
+    const s = seriesList.find(x => x.id === id);
+    if (!confirm("Delete the weekly schedule \"" + (s ? s.title : "") + "\"?\nALL its sessions (past and future) and their sign-ups will be deleted.")) return;
+    const { error } = await sb.from("training_series").delete().eq("id", id);
+    if (error) return alert(error.message);
+    if (current && current.series_id === id) stopDetail();
+    if (editing && editing.kind === "series" && editing.id === id) resetForm();
+    loadAll();
+  }
+
+  function showLinkModal(seriesId) {
+    const s = seriesList.find(x => x.id === seriesId); if (!s) return;
+    const link = seriesLink(seriesId);
+    $("lmTitle").textContent = s.title; $("lmLink").textContent = link; $("lmQr").src = qr(link, 520);
+    $("linkModal").style.display = "flex";
+  }
+
+  // ---------- session detail ----------
+  function stopDetail() {
+    if (regTimer) clearInterval(regTimer); if (codeTimer) clearInterval(codeTimer);
+    regTimer = codeTimer = null; current = null; $("detailCard").classList.add("hidden");
+  }
+  function openSession(id) {
+    stopDetail();
+    current = sessions.find(x => x.id === id); if (!current) return;
+    const link = current.series_id ? seriesLink(current.series_id) : sessionLink(id);
+    $("detailCard").classList.remove("hidden");
+    $("dTitle").textContent = current.title;
+    $("dInfo").innerHTML = statusOf(current)[0] + (current.series_id ? ' <span class="pill p-weekly">weekly</span>' : "") + " &nbsp; " +
+      fmt(current.starts_at) + " → " + fmt(current.ends_at) + " · radius " + current.radius_m + " m · max GPS error " +
+      current.max_accuracy_m + " m · point " + current.lat.toFixed(6) + ", " + current.lng.toFixed(6);
+    $("dLinkLabel").textContent = current.series_id ? "Permanent weekly player link (same every week)" : "Player sign-up link";
+    $("dLink").textContent = link; $("dQr").src = qr(link, 400);
+    $("codePanel").style.display = current.require_code ? "block" : "none";
+    $("fullTitle").textContent = current.title;
+    setMsg($("dMsg"), "", "");
+    regs = []; $("regBody").innerHTML = "";
+    loadRegs(); regTimer = setInterval(loadRegs, 8000);
+    if (current.require_code) { loadCode(); codeTimer = setInterval(loadCode, 3000); }
+    $("detailCard").scrollIntoView({ behavior: "smooth" });
+  }
+  async function loadCode() {
+    if (!current) return;
+    const { data, error } = await sb.rpc("current_code", { p_session: current.id });
+    if (error || !data || !data.length) { $("codeNow").textContent = "error"; return; }
+    $("codeNow").textContent = data[0].code; $("fullCodeNum").textContent = data[0].code;
+    $("codeBar").style.width = (data[0].seconds_left / 30 * 100) + "%";
+  }
+  async function loadRegs() {
+    if (!current) return;
+    const sid = current.id;
+    const { data, error } = await sb.from("registrations")
+      .select("id,player_name,phone,lat,lng,accuracy_m,distance_m,created_at,seq")
+      .eq("session_id", sid).order("created_at", { ascending: true }).order("seq", { ascending: true });
+    if (!current || current.id !== sid) return;
+    if (error) { setMsg($("dMsg"), error.message, "bad"); return; }
+    regs = data || [];
+    const missing = regs.filter(r => !(r.id in photoCache)).map(r => r.id);
+    if (missing.length) {
+      const ph = await sb.from("registrations").select("id,photo").in("id", missing);
+      if (!ph.error) ph.data.forEach(p => photoCache[p.id] = p.photo);
+    }
+    renderRegs();
+  }
+  function renderRegs() {
+    $("regCount").textContent = regs.length;
+    $("regBody").innerHTML = regs.map((r, i) =>
+      "<tr><td><b>" + (i + 1) + "</b></td><td><img class='thumb' src='" + (photoCache[r.id] || "") + "' alt=''></td><td>" +
+      esc(r.player_name) + "</td><td>" + esc(r.phone) + "</td><td>" + fmtSec(r.created_at) + "</td><td>" + Math.round(r.distance_m) +
+      " m</td><td>" + Math.round(r.accuracy_m) + " m</td><td><button class='secondary' data-rm='" + r.id + "'>Remove</button></td></tr>").join("") ||
+      "<tr><td colspan='8' class='muted'>No sign-ups yet.</td></tr>";
+    $("regBody").querySelectorAll(".thumb").forEach(img => img.onclick = () => { $("lightImg").src = img.src; $("lightbox").style.display = "flex"; });
+    $("regBody").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => removeReg(b.dataset.rm));
+  }
+  async function removeReg(id) {
+    const r = regs.find(x => x.id === id);
+    if (!confirm("Remove " + (r ? r.player_name : "this player") + "? Players below move up one rank.")) return;
+    const { error } = await sb.from("registrations").delete().eq("id", id);
+    if (error) return alert(error.message);
+    loadRegs();
+  }
+  function downloadCsv() {
+    if (!current) return;
+    const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+    const lines = [["Rank","Name","Phone","Signed up (local)","Signed up (UTC ISO)","Distance m","GPS accuracy m","Lat","Lng"].map(q).join(",")];
+    regs.forEach((r, i) => lines.push([i + 1, r.player_name, r.phone, fmtSec(r.created_at), r.created_at, Math.round(r.distance_m),
+      Math.round(r.accuracy_m), r.lat, r.lng].map(q).join(",")));
+    const blob = new Blob([lines.join("\r\n")], { type: "text/csv" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    const day = new Date(current.starts_at);
+    a.download = current.title.replace(/[^\w\-]+/g, "_") + "_" + toDateInput(day) + "_signups.csv"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  async function closeNow() {
+    if (!current || !confirm("Close sign-up for this session now?")) return;
+    const { error } = await sb.from("training_sessions").update({ ends_at: new Date().toISOString() }).eq("id", current.id);
+    if (error) return setMsg($("dMsg"), /check/i.test(error.message) ? "Session has not started yet — edit or delete it instead." : error.message, "bad");
+    const id = current.id; await loadSessions();
+    if (sessions.find(x => x.id === id)) openSession(id); else { $("sessFilter").value = "past"; await loadSessions(); openSession(id); }
+  }
+
+  // ---------- wire up ----------
+  $("loginBtn").onclick = login;
+  $("password").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
+  $("toSignupBtn").onclick = () => { $("suEmail").value = $("email").value; showCard("signupCard"); };
+  $("toForgotBtn").onclick = () => { $("fgEmail").value = $("email").value; showCard("forgotCard"); };
+  document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => showCard("loginCard"));
+  $("signupBtn").onclick = signup;
+  $("forgotBtn").onclick = forgot;
+  $("newPwBtn").onclick = saveNewPw;
+  $("newPwCancel").onclick = cancelNewPw;
+  $("changePwBtn").onclick = () => { stopDetail(); showCard("newPwCard"); };
+  $("logoutBtn").onclick = () => sb.auth.signOut();
+
+  $("fRepeat").onchange = () => setRepeat($("fRepeat").value);
+  $("hereBtn").onclick = useMyLocation;
+  $("saveBtn").onclick = save;
+  $("cancelEditBtn").onclick = resetForm;
+  $("sessFilter").onchange = loadSessions;
+  $("closeDetailBtn").onclick = stopDetail;
+  $("refreshBtn").onclick = loadRegs;
+  $("csvBtn").onclick = downloadCsv;
+  $("closeNowBtn").onclick = closeNow;
+  async function copy(text, msgEl) { try { await navigator.clipboard.writeText(text); if (msgEl) setMsg(msgEl, "Copied ✓", "ok"); else alert("Link copied"); } catch (e) { alert("Copy failed — select the link manually."); } }
+  $("copyBtn").onclick = () => copy($("dLink").textContent, $("copyMsg"));
+  $("lmCopy").onclick = () => copy($("lmLink").textContent, null);
+  $("lmClose").onclick = () => { $("linkModal").style.display = "none"; };
+  $("linkModal").onclick = () => { $("linkModal").style.display = "none"; };
+  $("fullCodeBtn").onclick = () => { $("fullCode").style.display = "flex"; };
+  $("fullCode").onclick = () => { $("fullCode").style.display = "none"; };
+  $("lightbox").onclick = () => { $("lightbox").style.display = "none"; };
+  setInterval(() => { if (appShown && !current) loadSessions(); }, 60000);  // keep statuses fresh
+})();
+</script>
+</body>
+</html>
