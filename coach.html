@@ -131,7 +131,7 @@
           <div><label for="fClose">Sign-up closes (time)</label><input id="fClose" type="time" value="18:15"></div>
           <div><label for="fFrom">First date</label><input id="fFrom" type="date"></div>
           <div><label for="fUntil">Last date (max ~13 months)</label><input id="fUntil" type="date"></div>
-          <div><label for="fTz">Time zone</label><input id="fTz"></div>
+          <div><label for="fTz">Time zone</label><select id="fTz"></select></div>
         </div>
       </div>
 
@@ -234,7 +234,47 @@
   const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
   const $ = (id) => document.getElementById(id);
   const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const BROWSER_TZ = (Intl.DateTimeFormat().resolvedOptions().timeZone) || "UTC";
+  // ---------- time zones (database needs IANA names like America/Chicago) ----------
+  const WIN_TZ = {
+    "central standard time": "America/Chicago", "central time": "America/Chicago", "central time (us & canada)": "America/Chicago", "cst": "America/Chicago", "cdt": "America/Chicago", "us/central": "America/Chicago",
+    "eastern standard time": "America/New_York", "eastern time": "America/New_York", "eastern time (us & canada)": "America/New_York", "est": "America/New_York", "edt": "America/New_York", "us/eastern": "America/New_York",
+    "mountain standard time": "America/Denver", "mountain time": "America/Denver", "mountain time (us & canada)": "America/Denver", "mst": "America/Denver", "mdt": "America/Denver", "us/mountain": "America/Denver",
+    "us mountain standard time": "America/Phoenix", "arizona": "America/Phoenix",
+    "pacific standard time": "America/Los_Angeles", "pacific time": "America/Los_Angeles", "pacific time (us & canada)": "America/Los_Angeles", "pst": "America/Los_Angeles", "pdt": "America/Los_Angeles", "us/pacific": "America/Los_Angeles",
+    "alaskan standard time": "America/Anchorage", "hawaiian standard time": "Pacific/Honolulu", "atlantic standard time": "America/Halifax",
+    "central standard time (mexico)": "America/Mexico_City", "gmt standard time": "Europe/London", "w. europe standard time": "Europe/Berlin",
+    "romance standard time": "Europe/Paris", "e. africa standard time": "Africa/Nairobi", "arabian standard time": "Asia/Dubai",
+    "arab standard time": "Asia/Riyadh", "india standard time": "Asia/Kolkata", "china standard time": "Asia/Shanghai",
+    "tokyo standard time": "Asia/Tokyo", "aus eastern standard time": "Australia/Sydney", "coordinated universal time": "UTC", "gmt": "UTC"
+  };
+  const FALLBACK_TZ = ["America/New_York","America/Chicago","America/Denver","America/Phoenix","America/Los_Angeles","America/Anchorage",
+    "Pacific/Honolulu","America/Halifax","America/Mexico_City","America/Sao_Paulo","Europe/London","Europe/Paris","Europe/Berlin",
+    "Europe/Istanbul","Africa/Cairo","Africa/Lagos","Africa/Johannesburg","Africa/Nairobi","Africa/Addis_Ababa","Africa/Asmara",
+    "Asia/Riyadh","Asia/Dubai","Asia/Karachi","Asia/Kolkata","Asia/Bangkok","Asia/Shanghai","Asia/Singapore","Asia/Tokyo",
+    "Australia/Sydney","Pacific/Auckland","UTC"];
+  const TZ_LIST = (function () {
+    let list = [];
+    try { if (Intl.supportedValuesOf) list = Intl.supportedValuesOf("timeZone"); } catch (e) {}
+    if (!list || !list.length) list = FALLBACK_TZ.slice();
+    list = list.filter(z => z.indexOf("/") > 0);
+    if (list.indexOf("UTC") < 0) list.push("UTC");
+    return list;
+  })();
+  function normalizeTz(z) {
+    if (!z) return "";
+    let v = String(z).trim().replace(/^\(UTC[^)]*\)\s*/i, "").replace(/\s+daylight\s+time/i, " standard time");
+    const hit = TZ_LIST.find(t => t.toLowerCase() === v.toLowerCase());
+    if (hit) return hit;
+    return WIN_TZ[v.toLowerCase()] || "";
+  }
+  const BROWSER_TZ = normalizeTz(Intl.DateTimeFormat().resolvedOptions().timeZone) || "America/Chicago";
+  function fillTzSelect(selected) {
+    const sel = $("fTz"), want = normalizeTz(selected) || BROWSER_TZ;
+    const list = TZ_LIST.slice();
+    if (list.indexOf(want) < 0) list.unshift(want);
+    sel.innerHTML = list.map(z => "<option value=\"" + z + "\">" + z.replace(/_/g, " ") + "</option>").join("");
+    sel.value = want;
+  }
   const COACH_URL = location.href.split("#")[0].split("?")[0];
 
   let appShown = false, recovering = false, map = null, marker = null, circle = null;
@@ -405,7 +445,7 @@
     $("fEnd").value = toLocalInput(new Date(now.getTime() + 3600000).toISOString());
     const until = new Date(now); until.setMonth(until.getMonth() + 3);
     $("fFrom").value = toDateInput(now); $("fUntil").value = toDateInput(until);
-    $("fOpen").value = "17:30"; $("fClose").value = "18:15"; $("fEvery").value = "1"; $("fTz").value = BROWSER_TZ;
+    $("fOpen").value = "17:30"; $("fClose").value = "18:15"; $("fEvery").value = "1"; fillTzSelect(BROWSER_TZ);
     setDays([now.getDay()]);
     $("fRadius").value = 100; $("fAcc").value = 50; $("fCode").checked = true;
     setRepeat("once");
@@ -430,7 +470,7 @@
     $("saveBtn").textContent = "Save schedule"; $("cancelEditBtn").classList.remove("hidden");
     $("fTitle").value = s.title; setDays(s.days_of_week); $("fEvery").value = String(s.every_weeks);
     $("fOpen").value = s.open_time.slice(0, 5); $("fClose").value = s.close_time.slice(0, 5);
-    $("fFrom").value = s.start_date; $("fUntil").value = s.end_date; $("fTz").value = s.time_zone;
+    $("fFrom").value = s.start_date; $("fUntil").value = s.end_date; fillTzSelect(s.time_zone);
     $("fRadius").value = s.radius_m; $("fAcc").value = s.max_accuracy_m; $("fCode").checked = s.require_code;
     setPoint(s.lat, s.lng, true);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -462,7 +502,7 @@
       if (res.error) return setMsg(el, res.error.message, "bad");
     } else {
       const days = getDays(), open = $("fOpen").value, close = $("fClose").value;
-      const from = $("fFrom").value, until = $("fUntil").value, tz = $("fTz").value.trim() || BROWSER_TZ;
+      const from = $("fFrom").value, until = $("fUntil").value, tz = normalizeTz($("fTz").value) || BROWSER_TZ;
       if (!days.length) return setMsg(el, "Pick at least one day.", "bad");
       if (!open || !close || close <= open) return setMsg(el, "Closing time must be after opening time (same day).", "bad");
       if (!from || !until || until < from) return setMsg(el, "Last date must be on or after the first date.", "bad");
