@@ -555,7 +555,7 @@
     $("title").textContent = S.title;
     $("subtitle").textContent = "Sign-up radius: " + S.radius_m + " m";
     $("windowText").textContent = "Sign-up window: " + fmtTime(S.starts_at) + " → " + fmtTime(S.ends_at);
-    $("countText").textContent = S.registered_count + " player(s) signed up so far";
+    $("countText").innerHTML = '<b style="color:#d01f1f;font-size:1.15em">' + Number(S.registered_count) + "</b> player(s) signed up so far";
     return true;
   }
   function tick() {
