@@ -30,7 +30,6 @@
   table { width:100%; border-collapse:collapse; font-size:.92rem; }
   th, td { padding:8px; border-bottom:1px solid #e5e9f0; text-align:left; vertical-align:middle; }
   th { background:#f0f3f7; }
-  .thumb { width:56px; height:56px; object-fit:cover; border-radius:8px; cursor:pointer; background:#ddd; }
   .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:.8rem; font-weight:600; }
   .p-open { background:#e6f6ec; color:var(--ok); } .p-wait { background:#fff6e0; color:var(--warn); } .p-closed { background:#fdecea; color:var(--bad); }
   .p-weekly { background:#e8eefc; color:var(--brand); }
@@ -44,8 +43,6 @@
   .overlay img.big { max-width:92vw; max-height:88vh; border-radius:10px; }
   .modal { background:#fff; border-radius:12px; padding:18px; max-width:460px; width:100%; text-align:center; }
   .linkBox { word-break:break-all; background:#f0f3f7; padding:8px; border-radius:6px; font-family:monospace; font-size:.85rem; text-align:left; }
-  #fullCode { position:fixed; inset:0; background:#fff; z-index:9998; display:none; flex-direction:column; align-items:center; justify-content:center; }
-  #fullCode .codeBig { font-size:22vw; }
   .authCard { max-width:420px; margin:30px auto; }
 </style>
 </head>
@@ -102,6 +99,19 @@
 
   <!-- ============ App ============ -->
   <div id="appArea" class="hidden">
+    <!-- One team link -->
+    <div class="card">
+      <h2>Your team link (one link for all your trainings)</h2>
+      <div class="muted">Share this once. It always opens the training that is open now, or the next one, for all your schedules and one-time sessions.</div>
+      <div class="grid" style="margin-top:8px">
+        <div>
+          <div class="linkBox" id="teamLink"></div>
+          <div class="row"><button id="teamCopyBtn" class="secondary">Copy team link</button><span id="teamCopyMsg" class="muted"></span></div>
+        </div>
+        <div><img id="teamQr" alt="Team QR code" style="width:200px;height:200px"></div>
+      </div>
+    </div>
+
     <!-- Editor -->
     <div class="card">
       <h2 id="formTitle">New training</h2>
@@ -140,7 +150,6 @@
         <div><label for="fAcc">Max GPS error allowed (m)</label><input id="fAcc" type="number" min="5" max="500" value="50"></div>
         <div><label for="fLat">Latitude</label><input id="fLat" type="number" step="0.000001"></div>
         <div><label for="fLng">Longitude</label><input id="fLng" type="number" step="0.000001"></div>
-        <div><label>&nbsp;</label><label style="font-weight:400"><input id="fCode" type="checkbox" checked> Require rotating on-site code</label></div>
       </div>
       <div class="row">
         <button id="hereBtn" class="secondary">Use my current location</button>
@@ -188,12 +197,6 @@
           <div class="row"><button id="copyBtn" class="secondary">Copy link</button><span id="copyMsg" class="muted"></span></div>
           <img id="dQr" alt="QR code" style="margin-top:10px;width:200px;height:200px">
         </div>
-        <div id="codePanel">
-          <label>Current check-in code (show this at the field)</label>
-          <div class="codeBig" id="codeNow">------</div>
-          <div class="bar"><div id="codeBar" style="width:100%"></div></div>
-          <div class="row"><button id="fullCodeBtn" class="secondary">Full screen code</button></div>
-        </div>
       </div>
       <div class="row">
         <button id="refreshBtn" class="secondary">Refresh</button>
@@ -204,7 +207,7 @@
       <h3 style="margin:16px 0 6px">Ranked by arrival (server time) — <span id="regCount">0</span> player(s)</h3>
       <div style="overflow-x:auto">
         <table>
-          <thead><tr><th>#</th><th>Photo</th><th>Name</th><th>Phone</th><th>Signed up</th><th>Distance</th><th>GPS ±</th><th></th></tr></thead>
+          <thead><tr><th>#</th><th>Name</th><th>Signed up</th><th>Distance</th><th>GPS ±</th><th></th></tr></thead>
           <tbody id="regBody"></tbody>
         </table>
       </div>
@@ -212,7 +215,6 @@
   </div>
 </main>
 
-<div class="overlay" id="lightbox"><img class="big" id="lightImg" alt=""></div>
 <div class="overlay" id="linkModal">
   <div class="modal" onclick="event.stopPropagation()">
     <h2 id="lmTitle" style="margin-top:0"></h2>
@@ -222,7 +224,6 @@
     <img id="lmQr" alt="QR code" style="margin-top:10px;width:260px;height:260px">
   </div>
 </div>
-<div id="fullCode"><div class="muted" id="fullTitle" style="font-size:1.5rem"></div><div class="codeBig" id="fullCodeNum">------</div><div class="muted">Tap anywhere to exit</div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -280,8 +281,7 @@
   let appShown = false, recovering = false, map = null, marker = null, circle = null;
   let editing = null;               // {kind:'session'|'series', id}
   let sessions = [], seriesList = [], current = null;
-  let regTimer = null, codeTimer = null, regs = [];
-  const photoCache = {};
+  let regTimer = null, regs = [];
 
   // ---------- utils ----------
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
@@ -323,6 +323,9 @@
     appShown = true; showCard(null);
     $("logoutBtn").classList.remove("hidden"); $("changePwBtn").classList.remove("hidden");
     $("who").textContent = session.user.email;
+    const team = playerBase() + "?c=" + session.user.id;
+    $("teamLink").textContent = team; $("teamQr").src = qr(team, 400);
+    sb.rpc("_purge_faces").then(() => {}, () => {});   // erase face data of closed sessions
     setTimeout(function () { initMap(); resetForm(); loadAll(); }, 0);
   }
 
@@ -447,7 +450,7 @@
     $("fFrom").value = toDateInput(now); $("fUntil").value = toDateInput(until);
     $("fOpen").value = "17:30"; $("fClose").value = "18:15"; $("fEvery").value = "1"; fillTzSelect(BROWSER_TZ);
     setDays([now.getDay()]);
-    $("fRadius").value = 100; $("fAcc").value = 50; $("fCode").checked = true;
+    $("fRadius").value = 100; $("fAcc").value = 50;
     setRepeat("once");
     setMsg($("saveMsg"), "", "");
   }
@@ -458,7 +461,7 @@
     $("formTitle").textContent = "Edit session: " + s.title + (s.series_id ? " (this date only)" : "");
     $("saveBtn").textContent = "Save changes"; $("cancelEditBtn").classList.remove("hidden");
     $("fTitle").value = s.title; $("fStart").value = toLocalInput(s.starts_at); $("fEnd").value = toLocalInput(s.ends_at);
-    $("fRadius").value = s.radius_m; $("fAcc").value = s.max_accuracy_m; $("fCode").checked = s.require_code;
+    $("fRadius").value = s.radius_m; $("fAcc").value = s.max_accuracy_m;
     setPoint(s.lat, s.lng, true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -471,7 +474,7 @@
     $("fTitle").value = s.title; setDays(s.days_of_week); $("fEvery").value = String(s.every_weeks);
     $("fOpen").value = s.open_time.slice(0, 5); $("fClose").value = s.close_time.slice(0, 5);
     $("fFrom").value = s.start_date; $("fUntil").value = s.end_date; fillTzSelect(s.time_zone);
-    $("fRadius").value = s.radius_m; $("fAcc").value = s.max_accuracy_m; $("fCode").checked = s.require_code;
+    $("fRadius").value = s.radius_m; $("fAcc").value = s.max_accuracy_m;
     setPoint(s.lat, s.lng, true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -484,7 +487,7 @@
     if (!isFinite(lat) || !isFinite(lng)) { setMsg(el, "Set the training location on the map.", "bad"); return null; }
     if (!(radius >= 10 && radius <= 5000)) { setMsg(el, "Radius must be 10–5000 m.", "bad"); return null; }
     if (!(acc >= 5 && acc <= 500)) { setMsg(el, "Max GPS error must be 5–500 m.", "bad"); return null; }
-    return { title, lat, lng, radius_m: radius, max_accuracy_m: acc, require_code: $("fCode").checked };
+    return { title, lat, lng, radius_m: radius, max_accuracy_m: acc };
   }
 
   async function save() {
@@ -511,7 +514,7 @@
       const { error } = await sb.rpc("save_series", {
         p_id: editing ? editing.id : null, p_title: c.title, p_days: days, p_every_weeks: Number($("fEvery").value),
         p_open: open, p_close: close, p_tz: tz, p_start: from, p_end: until,
-        p_lat: c.lat, p_lng: c.lng, p_radius: c.radius_m, p_max_acc: c.max_accuracy_m, p_require_code: c.require_code
+        p_lat: c.lat, p_lng: c.lng, p_radius: c.radius_m, p_max_acc: c.max_accuracy_m
       });
       if (error) return setMsg(el, error.message, "bad");
     }
@@ -527,7 +530,7 @@
 
   async function loadSeries() {
     const { data, error } = await sb.from("training_series")
-      .select("id,title,days_of_week,every_weeks,open_time,close_time,time_zone,start_date,end_date,lat,lng,radius_m,max_accuracy_m,require_code")
+      .select("id,title,days_of_week,every_weeks,open_time,close_time,time_zone,start_date,end_date,lat,lng,radius_m,max_accuracy_m")
       .order("created_at", { ascending: false });
     const box = $("seriesList");
     if (error) { box.innerHTML = '<span class="bad">' + esc(error.message) + "</span>"; return; }
@@ -545,7 +548,7 @@
 
   async function loadSessions() {
     const f = $("sessFilter").value, nowIso = new Date().toISOString();
-    let q = sb.from("training_sessions").select("id,series_id,title,starts_at,ends_at,lat,lng,radius_m,max_accuracy_m,require_code");
+    let q = sb.from("training_sessions").select("id,series_id,title,starts_at,ends_at,lat,lng,radius_m,max_accuracy_m");
     if (f === "past") q = q.lt("ends_at", nowIso).order("starts_at", { ascending: false }).limit(100);
     else {
       q = q.gte("ends_at", nowIso).order("starts_at", { ascending: true });
@@ -595,8 +598,8 @@
 
   // ---------- session detail ----------
   function stopDetail() {
-    if (regTimer) clearInterval(regTimer); if (codeTimer) clearInterval(codeTimer);
-    regTimer = codeTimer = null; current = null; $("detailCard").classList.add("hidden");
+    if (regTimer) clearInterval(regTimer);
+    regTimer = null; current = null; $("detailCard").classList.add("hidden");
   }
   function openSession(id) {
     stopDetail();
@@ -609,45 +612,29 @@
       current.max_accuracy_m + " m · point " + current.lat.toFixed(6) + ", " + current.lng.toFixed(6);
     $("dLinkLabel").textContent = current.series_id ? "Permanent weekly player link (same every week)" : "Player sign-up link";
     $("dLink").textContent = link; $("dQr").src = qr(link, 400);
-    $("codePanel").style.display = current.require_code ? "block" : "none";
-    $("fullTitle").textContent = current.title;
     setMsg($("dMsg"), "", "");
     regs = []; $("regBody").innerHTML = "";
     loadRegs(); regTimer = setInterval(loadRegs, 8000);
-    if (current.require_code) { loadCode(); codeTimer = setInterval(loadCode, 3000); }
     $("detailCard").scrollIntoView({ behavior: "smooth" });
-  }
-  async function loadCode() {
-    if (!current) return;
-    const { data, error } = await sb.rpc("current_code", { p_session: current.id });
-    if (error || !data || !data.length) { $("codeNow").textContent = "error"; return; }
-    $("codeNow").textContent = data[0].code; $("fullCodeNum").textContent = data[0].code;
-    $("codeBar").style.width = (data[0].seconds_left / 30 * 100) + "%";
   }
   async function loadRegs() {
     if (!current) return;
     const sid = current.id;
     const { data, error } = await sb.from("registrations")
-      .select("id,player_name,phone,lat,lng,accuracy_m,distance_m,created_at,seq")
+      .select("id,player_name,lat,lng,accuracy_m,distance_m,created_at,seq")
       .eq("session_id", sid).order("created_at", { ascending: true }).order("seq", { ascending: true });
     if (!current || current.id !== sid) return;
     if (error) { setMsg($("dMsg"), error.message, "bad"); return; }
     regs = data || [];
-    const missing = regs.filter(r => !(r.id in photoCache)).map(r => r.id);
-    if (missing.length) {
-      const ph = await sb.from("registrations").select("id,photo").in("id", missing);
-      if (!ph.error) ph.data.forEach(p => photoCache[p.id] = p.photo);
-    }
     renderRegs();
   }
   function renderRegs() {
     $("regCount").textContent = regs.length;
     $("regBody").innerHTML = regs.map((r, i) =>
-      "<tr><td><b>" + (i + 1) + "</b></td><td><img class='thumb' src='" + (photoCache[r.id] || "") + "' alt=''></td><td>" +
-      esc(r.player_name) + "</td><td>" + esc(r.phone) + "</td><td>" + fmtSec(r.created_at) + "</td><td>" + Math.round(r.distance_m) +
+      "<tr><td><b>" + (i + 1) + "</b></td><td>" +
+      esc(r.player_name) + "</td><td>" + fmtSec(r.created_at) + "</td><td>" + Math.round(r.distance_m) +
       " m</td><td>" + Math.round(r.accuracy_m) + " m</td><td><button class='secondary' data-rm='" + r.id + "'>Remove</button></td></tr>").join("") ||
-      "<tr><td colspan='8' class='muted'>No sign-ups yet.</td></tr>";
-    $("regBody").querySelectorAll(".thumb").forEach(img => img.onclick = () => { $("lightImg").src = img.src; $("lightbox").style.display = "flex"; });
+      "<tr><td colspan='6' class='muted'>No sign-ups yet.</td></tr>";
     $("regBody").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => removeReg(b.dataset.rm));
   }
   async function removeReg(id) {
@@ -660,8 +647,8 @@
   function downloadCsv() {
     if (!current) return;
     const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
-    const lines = [["Rank","Name","Phone","Signed up (local)","Signed up (UTC ISO)","Distance m","GPS accuracy m","Lat","Lng"].map(q).join(",")];
-    regs.forEach((r, i) => lines.push([i + 1, r.player_name, r.phone, fmtSec(r.created_at), r.created_at, Math.round(r.distance_m),
+    const lines = [["Rank","Name","Signed up (local)","Signed up (UTC ISO)","Distance m","GPS accuracy m","Lat","Lng"].map(q).join(",")];
+    regs.forEach((r, i) => lines.push([i + 1, r.player_name, fmtSec(r.created_at), r.created_at, Math.round(r.distance_m),
       Math.round(r.accuracy_m), r.lat, r.lng].map(q).join(",")));
     const blob = new Blob([lines.join("\r\n")], { type: "text/csv" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
@@ -704,9 +691,7 @@
   $("lmCopy").onclick = () => copy($("lmLink").textContent, null);
   $("lmClose").onclick = () => { $("linkModal").style.display = "none"; };
   $("linkModal").onclick = () => { $("linkModal").style.display = "none"; };
-  $("fullCodeBtn").onclick = () => { $("fullCode").style.display = "flex"; };
-  $("fullCode").onclick = () => { $("fullCode").style.display = "none"; };
-  $("lightbox").onclick = () => { $("lightbox").style.display = "none"; };
+  $("teamCopyBtn").onclick = () => copy($("teamLink").textContent, $("teamCopyMsg"));
   setInterval(() => { if (appShown && !current) loadSessions(); }, 60000);  // keep statuses fresh
 })();
 </script>

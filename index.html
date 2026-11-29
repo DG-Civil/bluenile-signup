@@ -16,27 +16,31 @@
   .card { background:var(--card); border-radius:12px; padding:16px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
   .card h2 { margin:0 0 10px; font-size:1.05rem; }
   label { display:block; font-weight:600; margin:10px 0 4px; font-size:.95rem; }
-  input { width:100%; padding:12px; font-size:1rem; border:1px solid #cdd5df; border-radius:8px; }
+  input[type=text] { width:100%; padding:12px; font-size:1rem; border:1px solid #cdd5df; border-radius:8px; }
   button { padding:12px 16px; font-size:1rem; border:0; border-radius:8px; background:var(--brand); color:#fff; cursor:pointer; }
   button.secondary { background:#e5e9f0; color:var(--ink); }
   button:disabled { opacity:.45; cursor:not-allowed; }
   .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
   .status { padding:10px 12px; border-radius:8px; font-weight:600; }
-  .s-open { background:#e6f6ec; color:var(--ok); }
-  .s-wait { background:#fff6e0; color:var(--warn); }
-  .s-closed { background:#fdecea; color:var(--bad); }
+  .s-open { background:#e6f6ec; color:var(--ok); } .s-wait { background:#fff6e0; color:var(--warn); } .s-closed { background:#fdecea; color:var(--bad); }
   .ok { color:var(--ok); font-weight:600; } .bad { color:var(--bad); font-weight:600; } .warn { color:var(--warn); font-weight:600; }
   .muted { color:var(--muted); font-size:.9rem; }
   #camWrap { position:relative; width:100%; aspect-ratio:1/1; background:#000; border-radius:10px; overflow:hidden; display:none; }
   #video { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
-  #photoPreview { width:100%; border-radius:10px; display:none; }
+  #faceGuide { position:absolute; left:18%; top:12%; width:64%; height:76%; border:3px dashed rgba(255,255,255,.7); border-radius:50%; pointer-events:none; }
+  #photoPreview { width:100%; border-radius:10px; display:none; transform:scaleX(-1); }
   #map { height:220px; border-radius:10px; margin-top:10px; }
   #submitBtn { width:100%; font-size:1.1rem; padding:16px; margin-top:6px; }
   #msg { margin-top:10px; }
-  .rankBox { text-align:center; padding:24px 12px; }
+  .rankBox { text-align:center; padding:18px 12px 8px; }
   .rankBox .big { font-size:4rem; font-weight:800; color:var(--brand); line-height:1; }
   .hidden { display:none !important; }
-  .codeInput { font-size:1.6rem; letter-spacing:.4em; text-align:center; }
+  .consent { display:flex; gap:10px; align-items:flex-start; font-weight:400; font-size:.9rem; margin-top:12px; }
+  .consent input { width:22px; height:22px; flex:0 0 auto; margin-top:2px; }
+  ol#playerList { margin:8px 0 0; padding-left:0; list-style:none; }
+  ol#playerList li { padding:9px 12px; border-bottom:1px solid #e5e9f0; display:flex; gap:12px; }
+  ol#playerList li .n { width:2.2em; font-weight:700; color:var(--muted); text-align:right; }
+  ol#playerList li.me { background:#e8eefc; font-weight:700; border-radius:8px; }
 </style>
 </head>
 <body>
@@ -47,8 +51,8 @@
 
 <main>
   <div class="card" id="noSession" style="display:none">
-    <h2>No training session</h2>
-    <p>Open the sign-up link (or scan the QR code) your coach shared.</p>
+    <h2 id="noTitle">No training session</h2>
+    <p id="noText">Open the sign-up link (or scan the QR code) your coach shared.</p>
   </div>
 
   <div id="app" class="hidden">
@@ -58,28 +62,34 @@
       <div class="muted" id="countText"></div>
     </div>
 
-    <div class="card" id="doneCard" style="display:none">
-      <div class="rankBox">
-        <div class="muted">You are signed up. Your arrival rank:</div>
-        <div class="big" id="rankNum">#–</div>
-        <div style="margin-top:10px" id="rankTime"></div>
-        <div class="muted" id="rankDist"></div>
+    <!-- after sign-up -->
+    <div id="doneArea" style="display:none">
+      <div class="card">
+        <div class="rankBox">
+          <div class="muted">You are signed up. Your arrival rank:</div>
+          <div class="big" id="rankNum">#–</div>
+          <div style="margin-top:10px" id="rankTime"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Signed-up players (<span id="listCount">0</span>)</h2>
+        <div class="muted">In order of arrival. Updates automatically.</div>
+        <ol id="playerList"></ol>
       </div>
     </div>
 
+    <!-- sign-up form -->
     <div id="formCards">
       <div class="card">
-        <h2>1. Your details</h2>
-        <label for="name">Full name</label>
-        <input id="name" autocomplete="name" maxlength="60" placeholder="First and last name">
-        <label for="phone">Phone number</label>
-        <input id="phone" type="tel" autocomplete="tel" maxlength="20" placeholder="e.g. 512 555 0123">
+        <h2>1. Your name</h2>
+        <label for="name">Full name (first and last)</label>
+        <input id="name" type="text" autocomplete="name" maxlength="60" placeholder="First and last name">
       </div>
 
       <div class="card">
-        <h2>2. Live photo</h2>
-        <div class="muted">Take a selfie now with your camera. Uploading saved pictures is not allowed.</div>
-        <div id="camWrap" style="margin-top:10px"><video id="video" playsinline autoplay muted></video></div>
+        <h2>2. Face check</h2>
+        <div class="muted">Take a selfie with your camera so the app can confirm you haven't already signed up. <b>Your photo is not uploaded or saved.</b></div>
+        <div id="camWrap" style="margin-top:10px"><video id="video" playsinline autoplay muted></video><div id="faceGuide"></div></div>
         <img id="photoPreview" alt="Your photo" style="margin-top:10px">
         <canvas id="canvas" class="hidden"></canvas>
         <div class="row">
@@ -88,6 +98,8 @@
           <button id="retakeBtn" class="secondary hidden">Retake</button>
         </div>
         <div id="camMsg" class="muted" style="margin-top:6px"></div>
+        <label class="consent"><input type="checkbox" id="consent">
+          <span>I agree that a face measurement (a list of numbers, not my photo) is used only to stop duplicate sign-ups for this training, and that it is deleted automatically about 2 hours after sign-up closes.</span></label>
       </div>
 
       <div class="card">
@@ -96,12 +108,6 @@
         <div class="row"><button id="locBtn">Get my location</button></div>
         <div id="locMsg" style="margin-top:8px"></div>
         <div id="map"></div>
-      </div>
-
-      <div class="card" id="codeCard" style="display:none">
-        <h2>4. Check-in code</h2>
-        <div class="muted">Enter the 6-digit code shown on the coach's screen. It changes every 30 seconds.</div>
-        <input id="code" class="codeInput" inputmode="numeric" maxlength="6" placeholder="------" autocomplete="one-time-code">
       </div>
 
       <div class="card">
@@ -114,6 +120,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.js"></script>
 <script src="config.js"></script>
 <script>
 (function () {
@@ -121,18 +128,19 @@
   const cfg = window.APP_CONFIG;
   const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
   const $ = (id) => document.getElementById(id);
-  const params = new URLSearchParams(location.search);
-  let sid = params.get("s");               // one specific session
-  const seriesId = params.get("t");        // permanent weekly-schedule link
+  const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/model/";
 
-  let S = null;              // session info
-  let serverOffset = 0;      // server clock - device clock (ms)
-  let photoData = null;      // JPEG data URL
-  let stream = null;
-  let bestFix = null;        // {lat,lng,acc,ts}
-  let watchId = null, watchTimer = null;
-  let map = null, userMarker = null, accCircle = null;
-  let submitting = false;
+  const params = new URLSearchParams(location.search);
+  let sid = params.get("s");            // one specific session
+  const seriesId = params.get("t");     // weekly schedule link
+  const coachId = params.get("c");      // team link (all of a coach's trainings)
+
+  let S = null, serverOffset = 0;
+  let faceDescriptor = null;            // 128 numbers, never the photo
+  let stream = null, bestFix = null, watchId = null, watchTimer = null;
+  let map = null, areaLayer = null, userMarker = null, accCircle = null;
+  let submitting = false, myRank = null, myName = null, listTimer = null;
+  let modelsReady = false, modelsPromise = null;
 
   // ---------- utilities ----------
   function serverNow() { return Date.now() + serverOffset; }
@@ -157,44 +165,43 @@
     }
     return id;
   }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
   function setMsg(el, text, cls) { el.className = cls || ""; el.textContent = text; }
   function isOpen() { if (!S) return false; const n = serverNow(); return n >= new Date(S.starts_at).getTime() && n <= new Date(S.ends_at).getTime(); }
+  function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-  // ---------- session ----------
-  async function resolveSeries() {
-    if (!seriesId) return true;
-    const { data, error } = await sb.rpc("get_series_current", { p_series: seriesId });
+  // ---------- face models (downloaded once, then cached by the browser) ----------
+  function loadModels() {
+    if (modelsPromise) return modelsPromise;
+    modelsPromise = (async function () {
+      await Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+        faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+        faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+      ]);
+      modelsReady = true;
+    })();
+    modelsPromise.catch(() => { modelsPromise = null; });
+    return modelsPromise;
+  }
+
+  // ---------- which session? ----------
+  async function resolveCurrent() {
+    if (!seriesId && !coachId) return true;
+    const call = seriesId ? sb.rpc("get_series_current", { p_series: seriesId })
+                          : sb.rpc("get_coach_current", { p_coach: coachId });
+    const { data, error } = await call;
     if (error || !data) return false;
-    if (data !== sid) {               // a new weekly occurrence became current
-      const first = sid === null;
-      sid = data;
-      if (!first) resetForNewSession();
-    }
+    if (data !== sid) { const first = sid === null; sid = data; if (!first) resetForNewSession(); }
     return true;
   }
-
-  function resetForNewSession() {
-    photoData = null; bestFix = null; stopLocation(); stopCamera();
-    $("photoPreview").style.display = "none"; $("camWrap").style.display = "none";
-    $("camBtn").classList.remove("hidden"); $("snapBtn").classList.add("hidden"); $("retakeBtn").classList.add("hidden");
-    setMsg($("camMsg"), "", "muted"); setMsg($("locMsg"), "", ""); setMsg($("msg"), "", ""); $("code").value = "";
-    $("formCards").style.display = "block"; $("doneCard").style.display = "none";
-    checkDone();
-  }
-
-  function checkDone() {
-    try {
-      const done = JSON.parse(localStorage.getItem("tsu_done_" + sid) || "null");
-      if (done) showDone(done.rank, done.at, done.dist);
-    } catch (e) {}
-  }
-
   async function loadSession() {
-    if (!(await resolveSeries())) { sid = null; }
+    if (!(await resolveCurrent())) sid = null;
     const { data, error } = sid ? await sb.rpc("get_session_public", { p_session: sid }) : { data: null, error: true };
     if (error || !data || !data.length) {
       $("noSession").style.display = "block"; $("app").classList.add("hidden");
-      $("subtitle").textContent = seriesId ? "No upcoming sessions in this schedule" : "Session not found";
+      $("subtitle").textContent = "";
+      if (seriesId || coachId) { $("noTitle").textContent = "No upcoming training"; $("noText").textContent = "There is no training scheduled right now. Check back later or ask your coach."; }
       return false;
     }
     S = data[0];
@@ -203,10 +210,8 @@
     $("subtitle").textContent = "Sign-up radius: " + S.radius_m + " m";
     $("windowText").textContent = "Sign-up window: " + fmtTime(S.starts_at) + " → " + fmtTime(S.ends_at);
     $("countText").textContent = S.registered_count + " player(s) signed up so far";
-    $("codeCard").style.display = S.require_code ? "block" : "none";
     return true;
   }
-
   function tick() {
     if (!S) return;
     const n = serverNow(), st = new Date(S.starts_at).getTime(), en = new Date(S.ends_at).getTime();
@@ -217,31 +222,57 @@
     updateSubmit();
   }
 
-  function showDone(rank, at, dist) {
-    $("formCards").style.display = "none";
-    $("doneCard").style.display = "block";
+  // ---------- after sign-up: rank + list ----------
+  function showDone(rank, at, name) {
+    myRank = rank; myName = name || null;
+    $("formCards").style.display = "none"; $("doneArea").style.display = "block";
     $("rankNum").textContent = "#" + rank;
-    $("rankTime").textContent = "Signed up at " + fmtClock(at);
-    $("rankDist").textContent = dist != null ? Math.round(dist) + " m from the training point" : "";
+    $("rankTime").textContent = at ? "Signed up at " + fmtClock(at) : "";
+    loadList();
+    if (listTimer) clearInterval(listTimer);
+    listTimer = setInterval(loadList, 15000);
+  }
+  async function loadList() {
+    if (!sid) return;
+    const { data, error } = await sb.rpc("get_signup_list", { p_session: sid });
+    if (error || !data) return;
+    $("listCount").textContent = data.length;
+    // find my row by name (ranks shift if the coach removes someone)
+    let mine = null;
+    if (myName) { const hit = data.find(r => r.player_name.toLowerCase() === myName.toLowerCase()); if (hit) mine = hit.rank; }
+    if (mine === null) mine = myRank;
+    if (mine !== myRank) { myRank = mine; $("rankNum").textContent = "#" + mine; }
+    $("playerList").innerHTML = data.map(r =>
+      "<li" + (r.rank === mine ? " class='me'" : "") + "><span class='n'>" + r.rank + ".</span><span>" + esc(r.player_name) +
+      (r.rank === mine ? " (you)" : "") + "</span></li>").join("");
+  }
+  function checkDone() {
+    try { const d = JSON.parse(localStorage.getItem("tsu_done_" + sid) || "null"); if (d) showDone(d.rank, d.at, d.name); } catch (e) {}
+  }
+  function resetForNewSession() {
+    faceDescriptor = null; bestFix = null; myRank = null; myName = null; stopLocation(); stopCamera();
+    if (listTimer) { clearInterval(listTimer); listTimer = null; }
+    $("photoPreview").style.display = "none"; $("camWrap").style.display = "none";
+    $("camBtn").classList.remove("hidden"); $("snapBtn").classList.add("hidden"); $("retakeBtn").classList.add("hidden");
+    setMsg($("camMsg"), "", "muted"); setMsg($("locMsg"), "", ""); setMsg($("msg"), "", "");
+    $("formCards").style.display = "block"; $("doneArea").style.display = "none";
+    checkDone();
   }
 
   // ---------- map ----------
-  let areaLayer = null;
-  function initMap() {
-    if (map) {                         // session changed: redraw the training area
-      if (areaLayer) map.removeLayer(areaLayer);
-      areaLayer = L.layerGroup([
-        L.circle([S.lat, S.lng], { radius: S.radius_m, color: "#1f8a4c", fillOpacity: 0.12 }),
-        L.circleMarker([S.lat, S.lng], { radius: 6, color: "#1f8a4c", fillOpacity: 1 }).bindTooltip("Training point")
-      ]).addTo(map);
-      return;
-    }
-    map = L.map("map", { zoomControl: true }).setView([S.lat, S.lng], 17);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+  function drawArea() {
+    if (areaLayer) map.removeLayer(areaLayer);
     areaLayer = L.layerGroup([
       L.circle([S.lat, S.lng], { radius: S.radius_m, color: "#1f8a4c", fillOpacity: 0.12 }),
       L.circleMarker([S.lat, S.lng], { radius: 6, color: "#1f8a4c", fillOpacity: 1 }).bindTooltip("Training point")
     ]).addTo(map);
+  }
+  function initMap() {
+    if (!map) {
+      map = L.map("map").setView([S.lat, S.lng], 17);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+    } else map.setView([S.lat, S.lng], 17);
+    drawArea();
   }
   function showUserOnMap(f) {
     if (!map) return;
@@ -252,48 +283,66 @@
     map.fitBounds(L.latLngBounds([[S.lat, S.lng], [f.lat, f.lng]]).pad(0.6), { maxZoom: 18 });
   }
 
-  // ---------- camera ----------
+  // ---------- camera + face measurement ----------
   async function openCamera() {
     const camMsg = $("camMsg");
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setMsg(camMsg, "This browser cannot open the camera. Use Chrome or Safari.", "bad"); return; }
+    loadModels().catch(() => {});
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
       const v = $("video"); v.srcObject = stream; await v.play();
       $("camWrap").style.display = "block"; $("photoPreview").style.display = "none";
       $("camBtn").classList.add("hidden"); $("snapBtn").classList.remove("hidden"); $("retakeBtn").classList.add("hidden");
-      setMsg(camMsg, "Look at the camera and tap “Take photo”.", "muted");
-    } catch (e) {
-      setMsg(camMsg, "Camera permission is needed: " + e.message, "bad");
-    }
+      setMsg(camMsg, "Fit your face inside the oval, look at the camera, then tap “Take photo”. Only you should be in the picture.", "muted");
+    } catch (e) { setMsg(camMsg, "Camera permission is needed: " + e.message, "bad"); }
   }
   function stopCamera() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
-  function takePhoto() {
-    const v = $("video");
-    if (!v.videoWidth) { setMsg($("camMsg"), "Camera not ready yet, try again.", "warn"); return; }
-    const side = Math.min(v.videoWidth, v.videoHeight), size = 480;
-    const c = $("canvas"); c.width = size; c.height = size;
-    const ctx = c.getContext("2d");
-    ctx.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, size, size);
-    const stamp = new Date(serverNow()).toLocaleString();
-    ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, size - 28, size, 28);
-    ctx.fillStyle = "#fff"; ctx.font = "16px sans-serif"; ctx.fillText(stamp, 8, size - 9);
-    photoData = c.toDataURL("image/jpeg", 0.75);
-    stopCamera();
-    $("photoPreview").src = photoData; $("photoPreview").style.display = "block"; $("camWrap").style.display = "none";
-    $("snapBtn").classList.add("hidden"); $("retakeBtn").classList.remove("hidden");
-    setMsg($("camMsg"), "Photo captured ✓", "ok");
+
+  async function takePhoto() {
+    const v = $("video"), camMsg = $("camMsg");
+    if (!v.videoWidth) { setMsg(camMsg, "Camera not ready yet, try again.", "warn"); return; }
+    $("snapBtn").disabled = true;
+    try {
+      if (!modelsReady) { setMsg(camMsg, "Loading face check (first time only)…", "warn"); await loadModels(); }
+      setMsg(camMsg, "Checking your face… hold still", "warn");
+      const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.5 });
+      const samples = [];
+      let preview = null;
+      for (let i = 0; i < 3; i++) {
+        const c = $("canvas");
+        const side = Math.min(v.videoWidth, v.videoHeight), size = 480;
+        c.width = size; c.height = size;
+        c.getContext("2d").drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, size, size);
+        const faces = await faceapi.detectAllFaces(c, opts).withFaceLandmarks().withFaceDescriptors();
+        if (faces.length === 0) throw new Error("No face found. Move closer, face the light and try again.");
+        if (faces.length > 1) throw new Error("More than one face in the picture. Only you should be in the photo.");
+        const box = faces[0].detection.box;
+        if (box.width < size * 0.25) throw new Error("Your face is too small. Move the phone closer.");
+        samples.push(Array.from(faces[0].descriptor));
+        if (i === 0) preview = c.toDataURL("image/jpeg", 0.7);
+        await sleep(250);
+      }
+      // average 3 readings for a steadier measurement
+      faceDescriptor = samples[0].map((_, k) => +((samples[0][k] + samples[1][k] + samples[2][k]) / 3).toFixed(6));
+      stopCamera();
+      $("photoPreview").src = preview; $("photoPreview").style.display = "block"; $("camWrap").style.display = "none";
+      $("snapBtn").classList.add("hidden"); $("retakeBtn").classList.remove("hidden");
+      setMsg(camMsg, "Face checked ✓ (the photo stays on your phone)", "ok");
+    } catch (e) {
+      faceDescriptor = null;
+      setMsg(camMsg, e.message || "Face check failed. Try again.", "bad");
+    }
+    $("snapBtn").disabled = false;
     updateSubmit();
   }
-  function retake() { photoData = null; updateSubmit(); openCamera(); }
+  function retake() { faceDescriptor = null; updateSubmit(); openCamera(); }
 
   // ---------- location (best of several high-accuracy readings) ----------
   function startLocation() {
     const el = $("locMsg");
     if (!navigator.geolocation) { setMsg(el, "This browser has no location support.", "bad"); return; }
-    stopLocation();
-    bestFix = null; updateSubmit();
-    const target = Math.min(10, S.max_accuracy_m);
-    const started = Date.now();
+    stopLocation(); bestFix = null; updateSubmit();
+    const target = Math.min(10, S.max_accuracy_m), started = Date.now();
     $("locBtn").disabled = true;
     setMsg(el, "Getting a precise GPS fix… keep the page open.", "warn");
     watchId = navigator.geolocation.watchPosition(function (pos) {
@@ -323,20 +372,18 @@
   }
   function renderFix(final) {
     if (!bestFix) return;
-    const d = haversine(S.lat, S.lng, bestFix.lat, bestFix.lng);
-    const p = fixProblem();
+    const d = haversine(S.lat, S.lng, bestFix.lat, bestFix.lng), p = fixProblem();
     const base = "Distance: " + Math.round(d) + " m · GPS accuracy: ±" + Math.round(bestFix.acc) + " m. ";
     if (!final) setMsg($("locMsg"), base + "Improving…", "warn");
     else if (p) setMsg($("locMsg"), base + p, "bad");
     else setMsg($("locMsg"), base + "You are inside the training area ✓", "ok");
-    showUserOnMap(bestFix);
-    updateSubmit();
+    showUserOnMap(bestFix); updateSubmit();
   }
 
   // ---------- submit ----------
+  function nameOk() { const n = $("name").value.trim().replace(/\s+/g, " "); return n.length >= 3 && n.indexOf(" ") > 0; }
   function updateSubmit() {
-    const codeOk = !S || !S.require_code || /^\d{6}$/.test($("code").value.trim());
-    const ready = isOpen() && photoData && bestFix && !fixProblem() && codeOk && !submitting && watchId === null;
+    const ready = isOpen() && nameOk() && faceDescriptor && $("consent").checked && bestFix && !fixProblem() && !submitting && watchId === null;
     $("submitBtn").disabled = !ready;
   }
   async function submit() {
@@ -345,46 +392,48 @@
     submitting = true; updateSubmit(); setMsg(msg, "Submitting…", "muted");
     const { data, error } = await sb.rpc("register_player", {
       p_session: sid,
-      p_name: $("name").value,
-      p_phone: $("phone").value,
+      p_name: $("name").value.trim().replace(/\s+/g, " "),
       p_device: deviceId(),
-      p_photo: photoData,
+      p_face: faceDescriptor,
       p_lat: bestFix.lat,
       p_lng: bestFix.lng,
       p_accuracy: bestFix.acc,
       p_fix_age_ms: Math.max(0, Math.round(Date.now() - bestFix.ts)),
-      p_code: S.require_code ? $("code").value.trim() : null,
       p_user_agent: navigator.userAgent.slice(0, 300)
     });
     submitting = false;
     if (error) { setMsg(msg, error.message, "bad"); updateSubmit(); return; }
-    const r = data[0];
-    try { localStorage.setItem("tsu_done_" + sid, JSON.stringify({ rank: r.out_rank, at: r.out_registered_at, dist: r.out_distance_m })); } catch (e) {}
-    showDone(r.out_rank, r.out_registered_at, r.out_distance_m);
+    const r = data[0], name = $("name").value.trim().replace(/\s+/g, " ");
+    try { localStorage.setItem("tsu_done_" + sid, JSON.stringify({ rank: r.out_rank, at: r.out_registered_at, name: name })); } catch (e) {}
+    faceDescriptor = null;
+    showDone(r.out_rank, r.out_registered_at, name);
   }
 
   // ---------- start ----------
   async function start() {
-    if (!sid && !seriesId) { $("noSession").style.display = "block"; $("subtitle").textContent = "No session selected"; return; }
-    if (!(await loadSession())) return;
-    $("app").classList.remove("hidden");
-    initMap();
-    checkDone();
-    tick(); setInterval(tick, 1000);
-    // re-sync server clock, count, and (for weekly links) the current occurrence
-    setInterval(async function () {
-      const before = sid;
-      if (await loadSession()) { $("noSession").style.display = "none"; $("app").classList.remove("hidden"); if (sid !== before) initMap(); }
-    }, 30000);
+    if (!sid && !seriesId && !coachId) { $("noSession").style.display = "block"; $("subtitle").textContent = ""; return; }
     $("camBtn").onclick = openCamera;
     $("snapBtn").onclick = takePhoto;
     $("retakeBtn").onclick = retake;
     $("locBtn").onclick = startLocation;
-    $("code").oninput = updateSubmit;
+    $("name").oninput = updateSubmit;
+    $("consent").onchange = updateSubmit;
     $("submitBtn").onclick = submit;
     if (location.protocol !== "https:" && location.hostname !== "localhost") {
       setMsg($("msg"), "This page must be opened over https:// for camera and GPS to work.", "bad");
     }
+    const ok = await loadSession();
+    if (ok) { $("app").classList.remove("hidden"); initMap(); checkDone(); }
+    tick(); setInterval(tick, 1000);
+    loadModels().catch(() => {});   // start downloading the face check in the background
+    setInterval(async function () {
+      const before = sid;
+      if (await loadSession()) {
+        $("noSession").style.display = "none"; $("app").classList.remove("hidden");
+        if (!map || sid !== before) initMap();
+        if (!before || sid !== before) checkDone();
+      }
+    }, 30000);
   }
   start();
 })();
