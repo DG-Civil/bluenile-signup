@@ -41,15 +41,16 @@
   ol#playerList li .tm { flex:0 0 auto; color:var(--muted); font-variant-numeric:tabular-nums; font-weight:400; }
   ol#playerList li.me { background:#e8eefc; font-weight:700; border-radius:8px; }
 
-  /* full-screen face check (the screen colour lights up the face) */
+  /* full-screen face check */
   #liveOverlay { position:fixed; inset:0; z-index:9999; display:none; flex-direction:column; align-items:center; justify-content:center;
                  gap:18px; background:#fff; padding:20px; transition:none; }
-  #ovCircle { width:min(72vw, 340px); height:min(72vw, 340px); border-radius:50%; overflow:hidden; background:#000;
+  #ovCircle { width:min(82vw, 380px); height:min(82vw, 380px); border-radius:50%; overflow:hidden; background:#000;
               box-shadow:0 0 0 6px rgba(255,255,255,.85), 0 0 0 9px rgba(0,0,0,.25); }
   #ovVideo { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
   #ovText { font-size:1.35rem; font-weight:800; text-align:center; color:#111; max-width:420px;
             text-shadow:0 0 6px #fff, 0 0 12px #fff; min-height:3.2em; }
-  #ovArrow { font-size:3.5rem; line-height:1; min-height:1em; color:#111; text-shadow:0 0 8px #fff; }
+  #ovBarWrap { width:min(82vw, 380px); height:8px; background:#e5e9f0; border-radius:4px; overflow:hidden; }
+  #ovBar { height:100%; width:0; background:#1f8a4c; transition:width .3s; }
   #ovCancel { background:rgba(0,0,0,.65); }
   #ovDebug { font-size:.75rem; color:#111; text-shadow:0 0 4px #fff; }
 </style>
@@ -99,8 +100,8 @@
 
       <div class="card">
         <h2>2. Live face check</h2>
-        <div class="muted">Takes about 4 seconds. Hold the phone at eye level and look at the screen. The screen will flash a few colours.
-          <b>Your photo is not uploaded or saved.</b> Works best with screen brightness turned up.</div>
+        <div class="muted">Takes a few seconds. Hold the phone at eye level and look at the screen; blink normally.
+          <b>Your photo is not uploaded or saved.</b></div>
         <label class="consent"><input type="checkbox" id="consent">
           <span>I agree that a face measurement (a list of numbers, not my photo) is used only to stop duplicate sign-ups for this training, and that it is deleted automatically about 2 hours after sign-up closes.</span></label>
         <img id="photoPreview" alt="Your photo">
@@ -129,7 +130,7 @@
 <div id="liveOverlay">
   <div id="ovText">Starting camera…</div>
   <div id="ovCircle"><video id="ovVideo" playsinline autoplay muted></video></div>
-  <div id="ovArrow"></div>
+  <div id="ovBarWrap"><div id="ovBar"></div></div>
   <button id="ovCancel">Cancel</button>
   <div id="ovDebug"></div>
 </div>
@@ -152,24 +153,22 @@
   const coachId = params.get("c");      // team link (all of a coach's trainings)
   const DEBUG = params.get("debug") === "1";   // add &debug=1 to the link to see liveness numbers
 
-  // ---------- liveness settings (tune here) ----------
+  // ---------- live face check settings (tune here) ----------
+  // Goal: reject a STATIC image (printed photo / still picture). Videos are not checked.
   const LIVE = {
-    SEG_MS: 380,          // length of each screen colour
-    SETTLE_MS: 150,       // ignore camera frames right after a colour change (camera delay)
-    FLASH_CORR: 0.55,     // how well skin colour must follow the screen colour (0..1)
-    FLASH_AMP: 0.004,     // minimum colour change on the skin (too low = bright sun or a screen)
     SNR: 3.0,             // 3D movement of the nose vs. face outline must be 3x bigger than camera jitter
     MIN_AMP: 0.006,       // ...and at least this big (in eye-distances)
     BLINK_RATIO: 0.65,    // eye opening must drop below 65% of normal to count as a blink
-    TURN: 0.10,           // head-turn size needed in the fallback step
-    TURN_TIMEOUT_MS: 7000,
-    JUMP: 0.35,           // face may not jump more than 35% of its width between frames (anti-swap)
-    LOST_MS: 700,         // face may not disappear longer than this
+    WINDOW: 30,           // frames looked at together (~3-4 s)
+    MIN_FRAMES: 14,       // frames needed before the first decision
+    TIMEOUT_MS: 15000,    // give up after this long
+    HINT_MS: 5000,        // after this long, remind the player to blink
+    GAP_MS: 1500,         // face missing longer than this -> quietly start counting again
+    JUMP: 0.5,            // face jumping more than half its width -> quietly start counting again
+    PASSES: 4,            // live result needed this many times in a row (stops lucky photo passes)
     SAME_FACE: 0.45,      // face measurements during one check must agree this closely
-    MIN_FACE: 0.28        // face must fill at least 28% of the circle width
+    MIN_FACE: 0.18        // face must fill at least 18% of the circle width
   };
-  const COLORS = { W: "#ffffff", R: "#ff0000", G: "#00ff00", B: "#0000ff" };
-  const DISP = { W: [0, 0, 0], R: [2/3, -1/3, -1/3], G: [-1/3, 2/3, -1/3], B: [-1/3, -1/3, 2/3] };
 
   let S = null, serverOffset = 0;
   let faceDescriptor = null;            // 128 numbers, never the photo
@@ -228,22 +227,21 @@
   }
 
   // =====================================================================
-  //  LIVE FACE CHECK
-  //  Method 1: natural movement + 3D (a flat photo/screen moves as one sheet)
-  //  Method 2: screen-flash reflection (real skin reflects the screen colour)
-  //  Fallback: quick head-turn step if the passive result is unclear
+  //  LIVE FACE CHECK  (no colours, no head turns)
+  //  The player just looks at the screen for a few seconds. A real 3D face
+  //  shows natural movement (the nose moves against the face outline) or a
+  //  blink; a flat printed photo or a still picture does not.
+  //  Videos are NOT checked (by choice).
   // =====================================================================
   const dcan = document.createElement("canvas"); dcan.width = dcan.height = 320;   // detection
-  const scan = document.createElement("canvas"); scan.width = scan.height = 96;    // colour sampling
-  const sctx = scan.getContext("2d", { willReadFrequently: true });
   let detOpts = null, descOpts = null;
 
   function drawCrop(video, canvas) {   // centre square of the camera = what the circle shows
     const vw = video.videoWidth, vh = video.videoHeight, side = Math.min(vw, vh);
     canvas.getContext("2d").drawImage(video, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
   }
-  function setOverlayColor(k) { $("liveOverlay").style.background = COLORS[k] || "#fff"; }
-  function ovText(t, arrow) { $("ovText").textContent = t; $("ovArrow").textContent = arrow || ""; }
+  function ovText(t) { $("ovText").textContent = t; }
+  function ovProgress(f) { $("ovBar").style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + "%"; }
   function checkCancel() { if (cancelled) throw new Error("Face check cancelled."); }
 
   async function detectFaces(video) {
@@ -251,104 +249,6 @@
     return faceapi.detectAllFaces(dcan, detOpts).withFaceLandmarks();
   }
   function lmPoints(det) { return det.landmarks.positions.map(q => [q.x, q.y]); }
-
-  // Anti-swap: the face must stay continuously in view and move smoothly
-  function makeTracker() { return { last: null, lastT: 0 }; }
-  function track(tr, det, t) {
-    if (!det) return (tr.last && t - tr.lastT > LIVE.LOST_MS) ? "Your face left the circle. Keep it inside and try again." : null;
-    const b = det.detection.box, c = { x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width };
-    if (tr.last && Math.hypot(c.x - tr.last.x, c.y - tr.last.y) > LIVE.JUMP * tr.last.w) return "Hold the phone steady and try again.";
-    tr.last = c; tr.lastT = t; return null;
-  }
-
-  async function waitForFace(video) {
-    const t0 = now();
-    while (true) {
-      checkCancel();
-      const r = await detectFaces(video);
-      if (r.length > 1) ovText("Only you should be in the picture");
-      else if (r.length === 0) ovText("Put your face inside the circle");
-      else if (r[0].detection.box.width < dcan.width * LIVE.MIN_FACE) ovText("Move the phone a little closer");
-      else return;
-      if (now() - t0 > 15000) throw new Error("Couldn't see your face clearly. Face the light and try again.");
-      await sleep(60);
-    }
-  }
-
-  function makeSequence() {
-    let c;
-    do { c = shuffle(["R", "R", "G", "G", "B", "B"]); }
-    while (c.some((x, i) => i > 0 && x === c[i - 1]));
-    return ["W", c[0], c[1], "W", c[2], c[3], "W", c[4], c[5], "W"];
-  }
-
-  // Passive phase: ~3.8 s of colour flashes while tracking the face
-  async function passivePhase(video) {
-    const seq = makeSequence(), N = seq.length, total = N * LIVE.SEG_MS;
-    const lms = [], samples = [], snaps = [], snapped = {};
-    const tr = makeTracker();
-    let lastBox = null, running = true;
-    const t0 = now();
-
-    function frame() {                       // runs every screen refresh
-      if (!running) return;
-      const t = now() - t0, seg = Math.min(N - 1, Math.floor(t / LIVE.SEG_MS)), inSeg = t - seg * LIVE.SEG_MS;
-      setOverlayColor(seq[seg]);
-      if (lastBox && inSeg > LIVE.SETTLE_MS && t < total) {
-        drawCrop(video, scan);
-        const k = scan.width / dcan.width;
-        let x = Math.round((lastBox.x + lastBox.width * 0.3) * k), y = Math.round((lastBox.y + lastBox.height * 0.45) * k);
-        let w = Math.max(2, Math.round(lastBox.width * 0.4 * k)), h = Math.max(2, Math.round(lastBox.height * 0.3 * k));
-        x = Math.max(0, Math.min(scan.width - w, x)); y = Math.max(0, Math.min(scan.height - h, y));
-        const d = sctx.getImageData(x, y, w, h).data;
-        let r = 0, g = 0, b = 0;
-        for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
-        samples.push({ seg, r, g, b });
-        if (seq[seg] === "W" && !snapped[seg] && inSeg > LIVE.SEG_MS * 0.5) {   // face snapshots under white light
-          const c = document.createElement("canvas"); c.width = c.height = 480; drawCrop(video, c);
-          snaps.push(c); snapped[seg] = true;
-        }
-      }
-      requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
-
-    let err = null;
-    try {
-      while (now() - t0 < total) {
-        checkCancel();
-        const r = await detectFaces(video), t = now() - t0;
-        if (r.length > 1) { err = "Only you should be in the picture."; break; }
-        const e = track(tr, r[0] || null, t);
-        if (e) { err = e; break; }
-        if (r.length) { lastBox = r[0].detection.box; lms.push({ t, p: lmPoints(r[0]) }); }
-        else if (!tr.last && t > 1500) { err = "Couldn't see your face. Try again."; break; }
-      }
-    } finally {
-      running = false;
-      setOverlayColor("W");
-    }
-    if (err) throw new Error(err);
-    return { seq, lms, samples, snaps };
-  }
-
-  // Method 2: does the skin colour follow the screen colour?
-  function flashScore(samples, seq) {
-    const agg = seq.map(() => ({ r: 0, g: 0, b: 0, n: 0 }));
-    samples.forEach(s => { const a = agg[s.seg]; a.r += s.r; a.g += s.g; a.b += s.b; a.n++; });
-    const segs = [];
-    agg.forEach((a, i) => { if (a.n >= 1) { const sum = a.r + a.g + a.b || 1; segs.push({ k: seq[i], c: [a.r / sum, a.g / sum, a.b / sum] }); } });
-    if (segs.length < 7) return { corr: 0, amp: 0, ok: false };
-    const mean = [0, 1, 2].map(j => segs.reduce((s, x) => s + x.c[j], 0) / segs.length);
-    const X = [], Y = [];
-    segs.forEach(s => { for (let j = 0; j < 3; j++) { X.push(DISP[s.k][j]); Y.push(s.c[j] - mean[j]); } });
-    const mx = X.reduce((a, b) => a + b, 0) / X.length, my = Y.reduce((a, b) => a + b, 0) / Y.length;
-    let sxy = 0, sxx = 0, syy = 0;
-    for (let i = 0; i < X.length; i++) { sxy += (X[i] - mx) * (Y[i] - my); sxx += (X[i] - mx) ** 2; syy += (Y[i] - my) ** 2; }
-    const corr = (sxx && syy) ? sxy / Math.sqrt(sxx * syy) : 0;
-    const amp = Math.sqrt(syy / Y.length);
-    return { corr, amp, ok: corr >= LIVE.FLASH_CORR && amp >= LIVE.FLASH_AMP };
-  }
 
   // Least-squares homography (maps a flat plane seen from different angles)
   function fitHomography(src, dst) {
@@ -430,49 +330,49 @@
   function consistent(ds) { for (let i = 0; i < ds.length; i++) for (let j = i + 1; j < ds.length; j++) if (faceDist(ds[i], ds[j]) > LIVE.SAME_FACE) return false; return true; }
   function average(ds) { return ds[0].map((_, k) => +(ds.reduce((s, d) => s + d[k], 0) / ds.length).toFixed(6)); }
 
-  // Fallback: turn head left/right in a random order, then look straight
-  async function challengePhase(video, baseYaw) {
-    setOverlayColor("W");
-    const order = Math.random() < 0.5 ? ["left", "right"] : ["right", "left"];
-    const tr = makeTracker(), t0 = now();
-    ovText("One more quick step", ""); await sleep(900);
-    if (baseYaw == null || !isFinite(baseYaw)) {
-      const ys = [];
-      while (ys.length < 4) { checkCancel(); const r = await detectFaces(video); if (r.length === 1) ys.push(yawRatio(lmPoints(r[0]))); }
-      baseYaw = median(ys);
-    }
-    for (const step of order) {
-      // camera image is not mirrored: turning to YOUR left moves the nose to the image's right
-      ovText(step === "left" ? "Slowly turn your head to your LEFT" : "Slowly turn your head to your RIGHT", step === "left" ? "⬅" : "➡");
-      const ts = now();
-      while (true) {
-        checkCancel();
-        const r = await detectFaces(video), t = now() - t0;
-        if (r.length > 1) throw new Error("Only you should be in the picture.");
-        const e = track(tr, r[0] || null, t); if (e) throw new Error(e);
-        if (r.length) {
-          const d = yawRatio(lmPoints(r[0])) - baseYaw;
-          if (step === "left" ? d > LIVE.TURN : d < -LIVE.TURN) break;
-        }
-        if (now() - ts > LIVE.TURN_TIMEOUT_MS) throw new Error("Didn't see the head turn. Try again.");
-      }
-    }
-    ovText("Now look straight at the screen", "●");
-    const snaps = [], ts = now();
-    while (snaps.length < 3) {
+  // Watches the face until it is clearly live (or times out). Never fails just because
+  // the face slipped out of the circle - it quietly starts counting again instead.
+  async function liveCheck(video) {
+    const t0 = now(), buf = [];
+    let snaps = [], lastSeen = -1e9, lastCenter = null, lastSnapT = -1e9, last = null, streak = 0;
+    while (true) {
       checkCancel();
-      const r = await detectFaces(video), t = now() - t0;
-      if (r.length > 1) throw new Error("Only you should be in the picture.");
-      const e = track(tr, r[0] || null, t); if (e) throw new Error(e);
-      if (r.length && Math.abs(yawRatio(lmPoints(r[0])) - baseYaw) < 0.05) {
-        const c = document.createElement("canvas"); c.width = c.height = 480; drawCrop(video, c); snaps.push(c);
-        await sleep(120);
+      const t = now() - t0;
+      if (t > LIVE.TIMEOUT_MS) throw new Error("Couldn't confirm a live face. Hold the phone at eye level in good light, blink normally, and try again.");
+      const r = await detectFaces(video);
+      const okFace = r.length === 1 && r[0].detection.box.width >= dcan.width * LIVE.MIN_FACE;
+      if (!okFace) {
+        ovText(r.length > 1 ? "Only you should be in the picture" : r.length === 0 ? "Put your face in the circle" : "Move the phone a little closer");
+        if (buf.length && t - lastSeen > LIVE.GAP_MS) { buf.length = 0; snaps = []; lastCenter = null; streak = 0; ovProgress(0); }
+        await sleep(40);
+        continue;
       }
-      if (now() - ts > 6000) throw new Error("Look straight at the screen and try again.");
+      const b = r[0].detection.box, c = { x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width };
+      if (lastCenter && Math.hypot(c.x - lastCenter.x, c.y - lastCenter.y) > LIVE.JUMP * lastCenter.w) { buf.length = 0; snaps = []; streak = 0; }
+      lastCenter = c; lastSeen = t;
+      ovText(t > LIVE.HINT_MS ? "Blink normally and keep looking at the screen…" : "Look at the screen…");
+
+      buf.push({ t, p: lmPoints(r[0]) });
+      if (buf.length > LIVE.WINDOW) buf.shift();
+      if (t - lastSnapT > 450) {                       // face snapshots for the duplicate check
+        const cv = document.createElement("canvas"); cv.width = cv.height = 480; drawCrop(video, cv);
+        snaps.push({ t, c: cv }); if (snaps.length > 10) snaps.shift(); lastSnapT = t;
+      }
+      ovProgress(Math.min(buf.length / LIVE.MIN_FRAMES, 1) * 0.9);
+
+      if (buf.length >= LIVE.MIN_FRAMES && buf.length % 3 === 0) {
+        const M = motionScore(buf); last = M;
+        if (DEBUG) $("ovDebug").textContent = "3D snr " + M.snr.toFixed(2) + " amp " + M.amp.toFixed(4) + " blink " + M.blink + " frames " + M.n + " t " + (t / 1000).toFixed(1) + "s";
+        streak = ((M.snr >= LIVE.SNR && M.amp >= LIVE.MIN_AMP) || M.blink) ? streak + 1 : 0;
+        if (streak >= LIVE.PASSES) {
+          const inWindow = snaps.filter(sn => sn.t >= buf[0].t).map(sn => sn.c).slice(-3);   // same live face only
+          if (inWindow.length >= 2) {
+            const ds = await descriptorsFrom(inWindow);
+            if (ds.length >= 2 && consistent(ds)) { ovProgress(1); return { desc: average(ds), preview: inWindow[inWindow.length - 1].toDataURL("image/jpeg", 0.7), m: M }; }
+          }
+        }
+      }
     }
-    const ds = await descriptorsFrom(snaps);
-    if (ds.length < 2 || !consistent(ds)) throw new Error("Face check was not clear. Try again in better light.");
-    return { desc: average(ds), preview: snaps[0].toDataURL("image/jpeg", 0.7) };
   }
 
   async function startStream() {
@@ -488,36 +388,21 @@
     checking = true; cancelled = false; faceDescriptor = null; updateSubmit();
     $("faceBtn").disabled = true;
     const ov = $("liveOverlay"), vid = $("ovVideo");
-    setOverlayColor("W"); ovText("Loading face check…"); $("ovDebug").textContent = "";
+    ovText("Loading face check…"); ovProgress(0); $("ovDebug").textContent = "";
     ov.style.display = "flex";
     try {
       await loadModels();
-      detOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
-      descOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.5 });
+      detOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.4 });
+      descOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.4 });
       ovText("Starting camera…");
       await startStream();
       vid.srcObject = stream; await vid.play();
       while (!vid.videoWidth) await sleep(50);
 
-      await waitForFace(vid);
-      ovText("Hold still and look at the screen…");
-      await sleep(300);
-      const P = await passivePhase(vid);
-      const F = flashScore(P.samples, P.seq), M = motionScore(P.lms);
-      const moveOk = (M.snr >= LIVE.SNR && M.amp >= LIVE.MIN_AMP) || M.blink;
-      if (DEBUG) $("ovDebug").textContent = "flash corr " + F.corr.toFixed(2) + " amp " + F.amp.toFixed(4) +
-        " | 3D snr " + M.snr.toFixed(2) + " amp " + M.amp.toFixed(4) + " blink " + M.blink + " frames " + M.n;
-
-      let result = null, how = "";
-      if (F.ok && moveOk) {
-        const ds = await descriptorsFrom(P.snaps);
-        if (ds.length >= 2 && consistent(ds)) { result = { desc: average(ds), preview: P.snaps[0].toDataURL("image/jpeg", 0.7) }; how = "passive"; }
-      }
-      if (!result) { result = await challengePhase(vid, M.yaw); how = "head turn"; }
-
+      const result = await liveCheck(vid);
       faceDescriptor = result.desc;
       $("photoPreview").src = result.preview; $("photoPreview").style.display = "block";
-      setMsg(msg, "Live face confirmed ✓ (the photo stays on your phone)" + (DEBUG ? " [" + how + "]" : ""), "ok");
+      setMsg(msg, "Live face confirmed ✓ (the photo stays on your phone)" + (DEBUG ? " [" + (result.m.blink ? "blink" : "3D movement") + "]" : ""), "ok");
       $("faceBtn").textContent = "Redo face check";
       if (DEBUG) await sleep(2500);
     } catch (e) {
